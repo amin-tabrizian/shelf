@@ -185,6 +185,9 @@
   #btw .a { white-space: normal; line-height: 1.5; }
   #btw button { align-self: flex-start; height: 40px; padding: 0 16px; }
   #ask { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+  #ask .detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: #a8a8a8; }
+  #ask .detail:first-child { color: #ececec; font-weight: 600; }
+  #ask .detail.code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 400; color: #ececec; background: #181818; border-radius: 8px; padding: 6px 8px; }
   #ask .q { font-weight: 600; margin-bottom: 2px; white-space: pre-wrap; color: var(--sand-hi); }
   #ask button { min-height: 44px; padding: 8px 14px; font-size: 15px; background: #2a2a2a; border: 0; border-radius: 12px; color: #ececec; text-align: left; }
   #ask button .desc { display: block; font-size: 13px; font-weight: 400; opacity: .7; margin-top: 2px; }
@@ -1186,6 +1189,26 @@ function md(text, linkAttrs = ' target="_blank" rel="noopener"') {
   return out.join("");
 }
 
+// A permission question's box ("Do you want to proceed?", "Do you want to make this edit to …?"): what it is about, from
+// the box's top edge down to the question: its title and description ("Bash command", "Commit the change"), the
+// command or file (lines marked │: as one block, its wrapped lines joined), notes (a hook's). Blocks end at an empty
+// or a dashed line. [{ code, t }]; [] for another question.
+function askDetail(lines, qi, q) {
+  if (!/^do you want\b/i.test(q) || qi < 1) return [];
+  let i = qi - 1;
+  for (; i >= Math.max(0, qi - 40); i--) if (/^\s*─{10,}/.test(lines[i])) break;
+  if (i < Math.max(0, qi - 40)) return [];
+  const out = [];
+  let cur = null;
+  for (let k = i + 1; k < qi; k++) {
+    const raw = lines[k], x = raw.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
+    if (!x || /^[\s╌┄┈╍┅┉·─-]{5,}$/.test(raw)) { cur = null; continue; }
+    const code = /^\s*[│┃|]/.test(raw);
+    if (!cur || cur.code !== code) { cur = { code, t: [] }; out.push(cur); }
+    cur.t.push(x);
+  }
+  return out.slice(0, 6).map((b) => ({ code: b.code, t: (b.code ? b.t.join(" ") : b.t.join("\n")).slice(0, 800) }));
+}
 // What the terminal underneath shows, looked at every 0.7 s: Claude at work ("esc to interrupt"), or asking something
 // (a box with "Esc to cancel"): its question and numbered choices, as buttons; a choice is its number, typed.
 function screenNow() {
@@ -1223,11 +1246,12 @@ function screenNow() {
   // The question: the lines above the choices, up to an empty line or the box's edge (3 at most).
   // The question: the lines above the choices (past empty lines right above them), up to an empty line or a rule.
   const q = [];
-  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔]/.test(x)) break; q.unshift(x); }
+  let qi = top;
+  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔]/.test(x)) break; q.unshift(x); qi = i; }
   // "Type something." and "Chat about this" (a question's own way to answer in words): the box does that (text sent
   // while it asks goes instead of an answer).
   const shown = opts.filter((o) => !/^(type something|chat about this)\.?$/i.test(o.label));
-  return { working: false, mode, ask: { q: q.join(" "), opts: top >= 0 ? shown : [] } };
+  return { working: false, mode, ask: { q: q.join(" "), detail: askDetail(lines, qi, q.join(" ")), opts: top >= 0 ? shown : [] } };
 }
 function readScreen() {
   if (!term || !chatMode || $("session").classList.contains("hidden")) return;
@@ -1244,7 +1268,7 @@ function readScreen() {
   a.classList.toggle("hidden", !s.ask);
   if (s.ask) {
     const btn = (label, cls, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
-    a.replaceChildren(el("div", "q", s.ask.q || "Claude asks:"),
+    a.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "detail code" : "detail", d.t)), el("div", "q", s.ask.q || "Claude asks:"),
       ...(s.ask.opts.length ? s.ask.opts.map((o, i) => { const b = btn(o.label, i ? "" : "first", () => send({ t: "in", d: o.n })); if (o.desc) b.append(el("span", "desc", o.desc)); return b; })
         : [btn("Show the terminal", "first", () => setView(false))]));
   }

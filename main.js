@@ -3941,7 +3941,7 @@ function phoneConn(ws) {
   const sayText = async (m) => {
     // /model or /effort: for this session only (see keepDefaults).
     const row = c.viewing && c.rows.get(c.viewing);
-    if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "").catch(() => {});
+    if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "", row.id).catch(() => {});
     return chatSay((d) => terms.get(tk)?.proc.stdin.write(d), m.text, !!m.cancel); // (see chatSay)
   };
   // A session's menu on the phone (press and hold it): Keep running, Pin, Rename, Stop session. As in a window's menu
@@ -4077,7 +4077,31 @@ function chatPartItems({ b, buf }, cut) {
 const DEFAULT_KEYS = ["model", "effortLevel", "modelSettings"];
 const KEEP_PY = "import json,os,sys\nf=os.path.expanduser(sys.argv[1]);d=json.load(open(f));k=json.load(sys.stdin)\n" +
   "for a,v in k.items():\n  d.pop(a,None) if v is None else d.__setitem__(a,v)\nopen(f,'w').write(json.dumps(d,indent=2)+chr(10))";
-async function keepDefaults(p, host) {
+// When (ms) each session had one (see onlyLabel): its message from Claude says "this session only" instead.
+function markOnly(id) {
+  if (!id) return;
+  const all = { ...(state.sessionOnly || {}) };
+  all[id] = [...(all[id] || []), Date.now()].slice(-20);
+  const ids = Object.keys(all);
+  for (const k of ids.slice(0, Math.max(0, ids.length - 100))) delete all[k];
+  state.sessionOnly = all;
+  saveState();
+}
+// Claude's "saved as your default for new sessions" for a /model or /effort that Shelf made for this session only:
+// "this session only", as it is (within a minute of it).
+function onlyLabel(id, items) {
+  const at = (state.sessionOnly || {})[id];
+  if (!at || !Array.isArray(items)) return items;
+  for (const it of items) {
+    if (!it || it.who !== "event" || typeof it.t !== "string" || !/saved as your default for new sessions/.test(it.t)) continue;
+    const ts = Date.parse(it.ts);
+    if (!at.some((a) => ts >= a - 10000 && ts <= a + 60000)) continue;
+    it.t = it.t.replace(/ \(saved as your default for new sessions\)/, " (this session only)").replace(/ and saved as your default for new sessions/, " for this session only");
+  }
+  return items;
+}
+async function keepDefaults(p, host, id) {
+  markOnly(id);
   const file = host ? `${remoteDir(hostConfig(p, host))}/settings.json` : localConfig(p) && path.join(localConfig(p), "settings.json");
   if (!file) return;
   const read = async () => {
@@ -4098,7 +4122,7 @@ async function keepDefaults(p, host) {
     }
   })();
 }
-ipcMain.handle("keep-defaults", (e, host) => keepDefaults(panelOf(e), String(host || "")));
+ipcMain.handle("keep-defaults", (e, host, id) => keepDefaults(panelOf(e), String(host || ""), String(id || "")));
 // Claude's default model and effort on that machine (its settings.json), for a conversation that does not say which.
 async function chatDefaults(p, host, holder) {
   if (holder.def && Date.now() - holder.def.at < 60000) return holder.def.v;
@@ -4156,11 +4180,11 @@ async function readChat(p, id, m, holder) {
     if (older) { // earlier messages
       const before = Math.max(0, num(m.before)), b0 = Math.max(0, before - CHAT_MAX);
       const part = await chatPart(host, f, b0, before - b0), { skip, items } = chatPartItems(part, true);
-      return { older: true, start: part.b + skip, items };
+      return { older: true, start: part.b + skip, items: onlyLabel(id, items) };
     }
     const from = num(m.from), part = await chatPart(host, f, from, CHAT_MAX);
     const fresh = from < 0 || part.b !== from, { skip, end, items } = chatPartItems(part, fresh);
-    return { reset: fresh, start: part.b + skip, from: part.b + Math.max(end, skip), items, live: await chatLive(host, sid, holder),
+    return { reset: fresh, start: part.b + skip, from: part.b + Math.max(end, skip), items: onlyLabel(id, items), live: await chatLive(host, sid, holder),
       ...(fresh ? { def: await chatDefaults(p, host, holder) } : {}) };
   } catch { holder.chatFile = null; return { older, error: "Could not read the conversation." }; }
 }

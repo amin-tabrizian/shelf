@@ -689,6 +689,9 @@ body.resizing .xterm { pointer-events: none; }
 .cv-steps { display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px 15px; font-size: 12.5px; color: #6e6e6e; border-left: 1px solid color-mix(in srgb, var(--bg-work) 35%, transparent); margin-left: 3px; }
 .cv-steps div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-ask { padding: 12px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, #2e2e2e); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
+.cv-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: #a8a8a8; }
+.cv-detail:first-child { color: var(--fg); font-weight: 600; }
+.cv-detail.code { font-family: var(--mono, ui-monospace, Menlo, monospace); font-size: 12.5px; font-weight: 400; color: var(--fg); background: #181818; border-radius: 6px; padding: 6px 8px; }
 .cv-q { font-weight: 600; white-space: pre-wrap; margin-bottom: 2px; color: var(--sand-hi); }
 .cv-ask button { min-height: 34px; padding: 6px 12px; font: inherit; text-align: left; color: var(--fg); background: #2a2a2a; border: 0; border-radius: 8px; cursor: pointer; }
 .cv-ask button:hover { background: #333333; }

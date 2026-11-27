@@ -5743,6 +5743,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.401.0", items: [
+    "Chat view (Mac and phone): a permission question (\"Do you want to proceed?\") shows what it is about: the tool, its description, the command or file, and a hook's note.",
+    "Chat view (Mac and phone): /model or /effort for this session only says so (\"this session only\"), not Claude's \"saved as your default\".",
+  ] },
   { v: "1.400.0", items: [
     "Chat view: a chat at its end stays at its end when you make the window or its pane smaller or larger.",
     "Chat view (Mac and phone): a slash command (/effort medium, say) typed while Claude works no longer shows twice.",
@@ -6853,7 +6857,7 @@ function cvSlash(t, take) {
 const cvKey = (t) => [...terms].find(([, x]) => x === t)?.[0];
 // /model or /effort with a value: for this session only. Claude saves it as the default too; Shelf puts the default
 // back (see keepDefaults in main.js).
-const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").trim()) ? window.api.keepDefaults(findSession(id)?.host || "").catch(() => {}) : Promise.resolve());
+const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").trim()) ? window.api.keepDefaults(findSession(id)?.host || "", id).catch(() => {}) : Promise.resolve());
 // The queued messages back into the box to change them: ↑ in Claude's prompt takes them all out of its queue (into
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function cvEditQueue(t, texts) {
@@ -7125,6 +7129,26 @@ function cvWorking(t) {
   cv.steps.classList.toggle("hidden", !cv.stepsOpen);
   if (cv.stepsOpen) cv.steps.replaceChildren(...steps.slice(-30, -1).map((x) => el("div", "", x)));
 }
+// A permission question's box ("Do you want to proceed?", "Do you want to make this edit to …?"): what it is about, from
+// the box's top edge down to the question: its title and description ("Bash command", "Commit the change"), the
+// command or file (lines marked │: as one block, its wrapped lines joined), notes (a hook's). Blocks end at an empty
+// or a dashed line. [{ code, t }]; [] for another question.
+function askDetail(lines, qi, q) {
+  if (!/^do you want\b/i.test(q) || qi < 1) return [];
+  let i = qi - 1;
+  for (; i >= Math.max(0, qi - 40); i--) if (/^\s*─{10,}/.test(lines[i])) break;
+  if (i < Math.max(0, qi - 40)) return [];
+  const out = [];
+  let cur = null;
+  for (let k = i + 1; k < qi; k++) {
+    const raw = lines[k], x = raw.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
+    if (!x || /^[\s╌┄┈╍┅┉·─-]{5,}$/.test(raw)) { cur = null; continue; }
+    const code = /^\s*[│┃|]/.test(raw);
+    if (!cur || cur.code !== code) { cur = { code, t: [] }; out.push(cur); }
+    cur.t.push(x);
+  }
+  return out.slice(0, 6).map((b) => ({ code: b.code, t: (b.code ? b.t.join(" ") : b.t.join("\n")).slice(0, 800) }));
+}
 // What the terminal underneath shows: Claude at work ("esc to interrupt"), or asking something (a box with "Esc to
 // cancel"): its question and numbered choices, as buttons; a choice is its number, typed.
 function cvScreenNow(term) {
@@ -7171,11 +7195,12 @@ function cvScreenNow(term) {
   }
   // The question: the lines above the choices (past empty lines right above them), up to an empty line or a rule.
   const q = [];
-  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔]/.test(x)) break; q.unshift(x); }
+  let qi = top;
+  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔]/.test(x)) break; q.unshift(x); qi = i; }
   // "Type something." and "Chat about this" (a question's own way to answer in words): the box does that (text sent
   // while it asks goes instead of an answer).
   const shown = opts.filter((o) => !/^(type something|chat about this)\.?$/i.test(o.label));
-  return { working: false, mode, ask: { q: q.join(" "), opts: top >= 0 ? shown : [] }, voice: false, input: "" };
+  return { working: false, mode, ask: { q: q.join(" "), detail: askDetail(lines, qi, q.join(" ")), opts: top >= 0 ? shown : [] }, voice: false, input: "" };
 }
 function cvScreen(t) {
   const cv = t.cv, id = [...terms].find(([, x]) => x === t)?.[0];
@@ -7210,7 +7235,7 @@ function cvScreen(t) {
   cv.ask.classList.toggle("hidden", !s.ask || raw);
   if (s.ask) {
     const btn = (label, cls, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
-    cv.ask.replaceChildren(el("div", "cv-q", s.ask.q || "Claude asks:"),
+    cv.ask.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "cv-detail code" : "cv-detail", d.t)), el("div", "cv-q", s.ask.q || "Claude asks:"),
       ...s.ask.opts.map((o, i) => { const b = btn(o.label, i ? "" : "first", () => window.api.termWrite(id, o.n)); if (o.desc) b.append(el("span", "cv-desc", o.desc)); return b; }));
   }
   cvWorking(t);
