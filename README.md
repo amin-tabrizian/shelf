@@ -32,13 +32,10 @@ From the [latest release](https://github.com/eghazisaeedi/shelf/releases/tag/lat
 
 ## Updates
 
-In **Settings > Updates**, set this link. Shelf checks it at start and every 6 hours:
+Shelf updates itself from this repository's latest release. It checks at start and every 6 hours, shows **↑ Update**
+in the top bar when a newer version is there, and asks before it installs. **Shelf > Check for Updates…** checks now.
 
-```
-https://github.com/eghazisaeedi/shelf/releases/download/latest/Shelf.shelfupdate
-```
-
-Or download `Shelf.shelfupdate` and select **Shelf > Install Update**.
+On a server: `shelf-server update`.
 
 ## Headless (server)
 
