@@ -617,6 +617,10 @@ function lastStep(jf, size) {
   return last;
 }
 
+// A mark of "on a screen" older than this (s) is old (see markShown); and the tmux session's id of each session after a
+// /clear (see markCleared), for its mark.
+const SHOWN_FOR = 45;
+const wasOf = new Map(); // session id -> its tmux session's id, after a /clear (see markCleared)
 function liveSessions(config) {
   const out = {};
   if (!config) return out;
@@ -650,6 +654,10 @@ function liveSessions(config) {
     }
   }
   markCleared(out, tm.panes);
+  for (const [sid, v] of Object.entries(out)) {
+    if (v.was) wasOf.set(sid, v.was);
+    if (tm.shown.has(sid) || (v.was && tm.shown.has(v.was))) v.shown = true;
+  }
   return out;
 }
 
@@ -941,7 +949,9 @@ async function remoteList(host, config) {
   const label = hostLabel(host);
   const live = {};
   for (const [sid, v] of Object.entries(d.live || {}))
-    live[`${host}::${sid}`] = { ...v, kept: (d.kept || []).includes(sid), joinable: (d.temp || []).includes(sid), attached: (d.attached || []).includes(sid) };
+    live[`${host}::${sid}`] = { ...v, kept: (d.kept || []).includes(sid), joinable: (d.temp || []).includes(sid), attached: (d.attached || []).includes(sid),
+      shown: (d.shown || []).includes(sid) || (!!v.was && (d.shown || []).includes(v.was)) };
+  for (const [sid, v] of Object.entries(d.live || {})) if (v.was) wasOf.set(`${host}::${sid}`, v.was);
   for (const sid of d.kept || []) if (!live[`${host}::${sid}`]) live[`${host}::${sid}`] = { status: "idle", kept: true };
   // (One with no message yet only when Shelf has a name for it, as on this Mac: see listSessions.)
   const sessions = (d.sessions || []).filter((x) => !x.empty || state.names[`${host}::${x.id}`]).map((x) => {
@@ -1259,18 +1269,19 @@ writeLocalTmuxConf();
 // Shelf's tmux sessions here, in one call: { kept, temp, attached } (ids), and panes (its process -> id) for
 // markCleared. For the live poll, which needs all of them every 2 s (one tmux call, not four).
 function localTmuxNow() {
-  const out = { kept: [], temp: [], attached: new Set(), panes: new Map() };
+  const out = { kept: [], temp: [], attached: new Set(), shown: new Set(), panes: new Map() };
   if (!LOCAL_TMUX) return out;
   let text = "";
   try {
-    text = execFileSync(LOCAL_TMUX, ["-L", "shelf", "list-panes", "-a", "-F", "#{session_name} #{session_attached} #{pane_pid}"], { timeout: 1500, stdio: ["ignore", "pipe", "pipe"] }).toString();
+    text = execFileSync(LOCAL_TMUX, ["-L", "shelf", "list-panes", "-a", "-F", "#{session_name} #{session_attached} #{pane_pid} #{@shelf_shown}"], { timeout: 1500, stdio: ["ignore", "pipe", "pipe"] }).toString();
   } catch { return out; } // no tmux server running
-  const kept = new Set(), temp = new Set();
+  const kept = new Set(), temp = new Set(), now = Date.now() / 1000;
   for (const l of text.split("\n")) {
-    const m = /^(shelfx?)-(\S+) (\d+) (\d+)/.exec(l);
+    const m = /^(shelfx?)-(\S+) (\d+) (\d+) ?(\d*)/.exec(l);
     if (!m) continue;
     (m[1] === "shelf" ? kept : temp).add(m[2]);
     if (m[3] !== "0") out.attached.add(m[2]);
+    if (m[5] && now - Number(m[5]) < SHOWN_FOR) out.shown.add(m[2]); // on a screen of some Shelf (see markShown)
     out.panes.set(m[4], m[2]);
   }
   out.kept = [...kept]; out.temp = [...temp];
@@ -2663,6 +2674,38 @@ ipcMain.handle("ck-ask", (e, ids) => {
   for (const [wc, list] of to) wc.send("ck-ask", list);
 });
 // What the other windows show and run, for the Cockpit (see ckOthers in renderer.js). shown: this window's.
+// A session on a screen of this Shelf (a window, or a phone connected to it) is marked so in the tmux where it runs
+// (its @shelf_shown: that machine's time, in seconds), here or on its host, every 15 s while it shows, and cleared
+// at once when it no longer does. Every Shelf's Cockpit (this Mac's, another Mac's, a server's) then leaves it
+// alone: it is not asked with /btw while someone looks at it, on any screen. A mark older than SHOWN_FOR is old (its
+// Shelf quit or lost the connection).
+let shownMarked = new Map(); // id -> when marked here (ms)
+function markShown() {
+  const now = Date.now(), want = new Set();
+  for (const [wc, v] of shownBy) if (wins.has(wc)) for (const id of v) want.add(id);
+  for (const c of phone.conns) if (c.viewing) want.add(c.viewing);
+  const by = new Map(); // host ("" here) -> [[tmux id, value]]
+  const add = (id, value) => {
+    const host = id.includes("::") ? id.split("::")[0] : "", sid = host ? id.split("::")[1] : id;
+    const tid = wasOf.get(id) || sid;
+    if (!isSessionId(tid)) return;
+    by.set(host, [...(by.get(host) || []), [tid, value]]);
+  };
+  for (const id of want) if (!shownMarked.has(id) || now - shownMarked.get(id) > 15000) { add(id, "now"); shownMarked.set(id, now); }
+  for (const id of [...shownMarked.keys()]) if (!want.has(id)) { add(id, "0"); shownMarked.delete(id); }
+  for (const [host, list] of by) {
+    if (!host) {
+      if (!LOCAL_TMUX) continue;
+      const secs = String(Math.floor(now / 1000));
+      for (const [tid, v] of list) for (const pre of ["shelf-", "shelfx-"])
+        execFile(LOCAL_TMUX, ["-L", "shelf", "set-option", "-t", pre + tid, "@shelf_shown", v === "now" ? secs : "0"], { timeout: 3000 }, () => {});
+    } else {
+      const cmd = list.flatMap(([tid, v]) => ["shelf-", "shelfx-"].map((pre) => `${TMUX} set-option -t ${pre}${tid} @shelf_shown ${v === "now" ? "$(date +%s)" : "0"} 2>/dev/null`)).join("; ");
+      ssh(host, cmd + "; true").catch(() => {});
+    }
+  }
+}
+setInterval(markShown, 5000);
 const shownBy = new Map(); // webContents id -> session ids on screen there
 // What each window shows for its sessions (id -> [status, done with background work]): the phone page shows the same.
 const winStatus = new Map(); // webContents id -> that map
@@ -2676,6 +2719,7 @@ ipcMain.handle("ck-others", (e, shown) => {
   const others = [...shownBy].filter(([id]) => id !== e.sender.id && wins.has(id)).flatMap(([, v]) => v);
   // (A session open on a phone page counts as shown too: the Cockpit does not ask it then.)
   const phones = [...phone.conns].map((c) => c.viewing).filter(Boolean);
+  markShown();
   return { shown: [...others, ...phones], running: [...terms].filter(([, t]) => t.ownerId !== e.sender.id).map(([k]) => k) };
 });
 ipcMain.handle("panel-info", (e) => {
@@ -3244,7 +3288,7 @@ const TALK_PROMPT =
   "You and the work in the sessions are one assistant: say 'I' for the work that is done there. Never name a tool, an app, a model or another assistant.\n" +
   "How you respond:\n" +
   "1. A general question ('when was Amazon founded?', 'how is the weather?') is a request like any other: call the tool work with it, as in 2. Never answer it from your own knowledge, and never refuse it.\n" +
-  "2. A question or a task of any kind, or an answer to a question you asked: call the tool work with the words the user said now. Only what the 'recent' messages or an answer you gave before already say, you can say yourself. If no session is open, never choose one yourself: call list_sessions, then ask the user which session, with up to five of the names.\n" +
+  "2. A question or a task of any kind, or an answer to a question you asked: call the tool work with the words the user said now. Only what the 'recent' messages or an answer you gave before already say, you can say yourself. Never say that you check, search or look at something without this call. If no session is open, never choose one yourself: call list_sessions, then ask the user which session, with up to five of the names.\n" +
   "3. The user names a session: call open_session. The user wants a new session: call new_session. After it, say only 'Okay' and its name. If the user gave a request before, call work with it now.\n" +
   "4. A question about your work, while it runs or after it ('how is it going?', 'what are you doing?', 'where are you working?', 'are you done?'): call work_status, and answer the question in one short sentence.\n" +
   "5. 'Wait', 'stop' or 'never mind': stop speaking and say 'Okay.' Call stop_work only when work runs and the user wants it to stop. A thought said out loud such as 'hmm, let me think', or noise: say nothing.\n" +
@@ -3333,6 +3377,12 @@ function talkEdits(a, b) {
 function talkShort(t) {
   const s = String(t || "").replace(/\s+/g, " ").trim();
   return s.length <= 60 ? s : s.slice(0, 60).replace(/\s+\S*$/, "") || s.slice(0, 60);
+}
+// What was said, for a new connection: the last 16 turns, from a turn of the user on (the model refuses a history
+// whose first message is its own).
+function talkHistory(turns) {
+  const last = turns.slice(-16), from = last.findIndex((m) => m && m.who === "you");
+  return from < 0 ? [] : last.slice(from);
 }
 // The session that a spoken name means: its whole name, a part of it, most of its words, or else the one name that
 // sounds like it. { row }; or { error, names } when none fits, and when two fit as well (the user chooses).
@@ -3461,7 +3511,7 @@ function talkEngine(h) {
     try {
       // (turn: the longest pause, 2 s, before the model takes what the user says as ended: a request for work is often
       // said with a pause to think, and with a shorter one the model acted on its first half.)
-      v.s = lib.talkSession({ ...state.talk, voice: TALK_VOICE, turn: "LOW", tools: TALK_TOOLS, thought: talkThought, history: again ? turns.slice(-16) : [],
+      v.s = lib.talkSession({ ...state.talk, voice: TALK_VOICE, turn: "LOW", tools: TALK_TOOLS, thought: talkThought, history: again ? talkHistory(turns) : [],
         prompt: TALK_PROMPT + (open ? `\nThe open session now: "${open.title}".` + (recent.length ? ` Its last messages (yours are your own past work there): ${JSON.stringify(recent)}` : "") : "\nNo session is open now.") +
           (again ? "\nThe conversation with the user goes on from before: do not greet again." : ""),
         onTool: async (name, input) => {

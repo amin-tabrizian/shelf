@@ -589,7 +589,7 @@ Shelf gets a one-sentence status from a session with the `/btw` command of Claud
 
 - Shelf sends the question when you click **Ask all**.
 - With **Cockpit: update each one when it finishes work** on (in **Settings**), Shelf also sends it each time a session completes work.
-- Shelf does not type into a session that is on the screen.
+- Shelf does not type into a session that is on a screen: a window or a phone, of this Mac, another Mac or a server.
 - If a session does not answer in 30 seconds, Shelf closes the box, and the session shows **No reply**.
 - If you see the box of a `/btw` answer in a session, push Esc to close it.
 - Claude keeps a history of `/btw` questions. When all the questions in the history are from Shelf, Shelf clears the history as it closes the box. If you asked a `/btw` question, Shelf keeps the history.
@@ -642,7 +642,6 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 | Colors | Theme, Background, Text | Graphite, Slate, Dark, or your own colors. |
 | Colors | See-through | How much of the desktop shows behind the new-session page and the Cockpit: 0% to 40%, 12% by default. |
 | Phone access | | Refer to [Phone access](#phone-access). |
-| Updates | Check now | Examines the GitHub release for a newer Shelf. |
 
 ## Updates
 

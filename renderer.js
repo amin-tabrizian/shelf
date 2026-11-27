@@ -4138,7 +4138,9 @@ const ckShownAnywhere = (id) => ckShownHere(id) || ckOthers.shown.has(id);
 // On screen in a window of Shelf: you see it, so it is not asked by itself (see ckAuto). Open but not on screen (another
 // session shown, the Cockpit up): asked as any other. Also one a terminal shows in Shelf's tmux where it runs: open in
 // a Shelf on another Mac, which can't tell if it is on screen there.
-const ckOpenAnywhere = (id) => ckShownAnywhere(id) || (!!live[id]?.attached && !terms.get(id)?.alive && !ckOthers.running.has(id)); // (attached: by this Mac, when open here)
+// And one marked as on a screen of any Shelf (see markShown in main.js): another Mac's window or phone, a server's
+// phone.
+const ckOpenAnywhere = (id) => ckShownAnywhere(id) || !!live[id]?.shown || (!!live[id]?.attached && !terms.get(id)?.alive && !ckOthers.running.has(id)); // (attached: by this Mac, when open here)
 async function ckLookAround() {
   try {
     const r = await window.api.ckOthers([...terms.keys()].filter(ckShownHere));
@@ -5719,6 +5721,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.398.0", items: [
+    "Talk: the voice no longer says that it checks something without a request to the session. A conversation no longer ends when its connection is renewed after the voice spoke last.",
+    "Cockpit: a session open on any screen (a window or a phone, of this Mac, another Mac or a server) is no longer asked with /btw. Before, another Mac's chat view could close the question and the Cockpit showed \"No reply\".",
+    "Settings: the Updates card is gone. Shelf > Check for Updates… checks now.",
+  ] },
   { v: "1.397.0", items: [
     "Updates come only from Shelf's GitHub release. Settings > Updates has no link field, and Shelf > Install Update from File is gone.",
     "Phone access without the app: shelf-server update gets the update from the GitHub release too.",

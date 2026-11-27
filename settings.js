@@ -178,11 +178,6 @@ $("scroll-speed").oninput = () => ($("scroll-speed-val").textContent = $("scroll
 $("scroll-speed").onchange = async () => { $("scroll-speed").value = await window.api.scrollSpeedSet($("scroll-speed").value); };
 $("color-reset").onclick = () => { showColors(COLORS_DEFAULT); pushColors(); };
 $("page-clear").oninput = () => { $("page-clear-val").textContent = $("page-clear").value + "%"; window.api.pageClearSet($("page-clear").value); };
-$("update-check").onclick = async () => {
-  $("update-msg").textContent = "Checking…";
-  const r = await window.api.updateCheck();
-  $("update-msg").textContent = r.error ? r.error : r.newer ? `Shelf ${r.version} is available.` : `Up to date: you have ${r.current}, the release has ${r.version}.`;
-};
 // Phone access: Apply (and Save) send the fields; the status below them updates while the window is open.
 let phoneWas = null; // the values the fields were last filled from (a field the user edits is left alone)
 const phoneFields = () => ({ on: $("phone-on").checked, port: $("phone-port").value, cmd: $("phone-cmd").value.trim() });

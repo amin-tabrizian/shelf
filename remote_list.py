@@ -775,6 +775,28 @@ def attached_sessions():
     return out
 
 
+SHOWN_FOR = 45  # seconds: as in main.js
+
+
+def shown_sessions():
+    """Sessions in Shelf's tmux here that a Shelf shows on a screen now (a window, or a phone): their @shelf_shown, set
+    every 15 s by that Shelf (see markShown in main.js), is fresh. Not asked by any Shelf's Cockpit."""
+    import time
+    try:
+        p = subprocess.run(
+            [os.environ.get("SHELF_TMUX") or "tmux", "-L", "shelf", "list-sessions", "-F", "#{session_name} #{@shelf_shown}"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    out, now = [], time.time()
+    for line in p.stdout.decode().splitlines() if p.returncode == 0 else []:
+        name, _, v = line.partition(" ")
+        if name.startswith(("shelf-", "shelfx-")) and v.strip().isdigit() and now - int(v.strip()) < SHOWN_FOR:
+            out.append(name.split("-", 1)[1])
+    return out
+
+
 def tmux_path():
     # The tmux that reaches Shelf's server here (SHELF_TMUX: see REMOTE_PATH in main.js), as a full path, for the
     # Cockpit's directions to agents (the one on the PATH can be another version, which fails against that server).
@@ -817,5 +839,5 @@ import getpass
 SESSIONS_NOW = list_sessions()
 print(json.dumps({"home": HOME, "user": getpass.getuser(), "sessions": SESSIONS_NOW, "live": LIVE_NOW, "kept": KEPT_NOW,
                   "jobs": durable_jobs([HOME] + [s.get("cwd") for s in SESSIONS_NOW]),
-                  "temp": temp_sessions(), "attached": attached_sessions(),
+                  "temp": temp_sessions(), "attached": attached_sessions(), "shown": shown_sessions(),
                   "tmux": has_tmux(), "tmuxPath": tmux_path(), "keptKnown": TMUX_KNOWN}))
