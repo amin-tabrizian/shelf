@@ -3938,7 +3938,12 @@ function phoneConn(ws) {
     const w = shownStatus(id), bg = !!w && !!w[2], working = !!w && w[0] === "working", bgText = w && typeof w[3] === "string" ? w[3].slice(0, 80) : "";
     say({ t: "chat", id, ...r, bg, working, bgText });
   };
-  const sayText = (m) => chatSay((d) => terms.get(tk)?.proc.stdin.write(d), m.text, !!m.cancel); // (see chatSay)
+  const sayText = async (m) => {
+    // /model or /effort: for this session only (see keepDefaults).
+    const row = c.viewing && c.rows.get(c.viewing);
+    if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "").catch(() => {});
+    return chatSay((d) => terms.get(tk)?.proc.stdin.write(d), m.text, !!m.cancel); // (see chatSay)
+  };
   // A session's menu on the phone (press and hold it): Keep running, Pin, Rename, Stop session. As in a window's menu
   // (see toggleKeepAlive and the Stop item in renderer.js): a running session in tmux switches in place between kept
   // ("shelf-<id>") and not ("shelfx-<id>"); stopped, it is no longer kept.
@@ -4066,6 +4071,34 @@ function chatPartItems({ b, buf }, cut) {
   const skip = cut && b > 0 ? buf.indexOf(10) + 1 : 0, end = buf.lastIndexOf(10) + 1;
   return { skip, end, items: end > skip ? chatItems(buf.subarray(skip, end).toString("utf8")) : [] };
 }
+// /model or /effort for one session: Claude saves it as the default for new sessions too. Shelf puts the default back
+// (in Claude's settings.json on that machine) as soon as Claude has written it; the running session keeps its choice
+// (tried: it does not read the default again). Looked at for up to 10 s.
+const DEFAULT_KEYS = ["model", "effortLevel", "modelSettings"];
+const KEEP_PY = "import json,os,sys\nf=os.path.expanduser(sys.argv[1]);d=json.load(open(f));k=json.load(sys.stdin)\n" +
+  "for a,v in k.items():\n  d.pop(a,None) if v is None else d.__setitem__(a,v)\nopen(f,'w').write(json.dumps(d,indent=2)+chr(10))";
+async function keepDefaults(p, host) {
+  const file = host ? `${remoteDir(hostConfig(p, host))}/settings.json` : localConfig(p) && path.join(localConfig(p), "settings.json");
+  if (!file) return;
+  const read = async () => {
+    try { return JSON.parse((host ? (await ssh(host, `cat ${file} 2>/dev/null`)).out : fs.readFileSync(file, "utf8")) || "{}"); } catch { return null; }
+  };
+  const before = await read();
+  if (!before) return;
+  const pick = (d) => JSON.stringify(DEFAULT_KEYS.map((k) => d[k] ?? null)), was = pick(before);
+  const keys = Object.fromEntries(DEFAULT_KEYS.map((k) => [k, before[k] ?? null]));
+  (async () => {
+    for (let i = 0; i < (host ? 10 : 25); i++) {
+      await new Promise((r) => setTimeout(r, host ? 1000 : 400));
+      const now = await read();
+      if (!now || pick(now) === was) continue;
+      if (host) await ssh(host, `python3 -c ${shq(KEEP_PY)} ${file}`, JSON.stringify(keys));
+      else { for (const [k, v] of Object.entries(keys)) { if (v === null) delete now[k]; else now[k] = v; } fs.writeFileSync(file, JSON.stringify(now, null, 2) + "\n"); }
+      return;
+    }
+  })();
+}
+ipcMain.handle("keep-defaults", (e, host) => keepDefaults(panelOf(e), String(host || "")));
 // Claude's default model and effort on that machine (its settings.json), for a conversation that does not say which.
 async function chatDefaults(p, host, holder) {
   if (holder.def && Date.now() - holder.def.at < 60000) return holder.def.v;
@@ -4202,7 +4235,8 @@ function chatItems(text) {
       const a = e.attachment || {};
       // A message typed while Claude worked: it gets it as it goes on (not as a message of its own).
       // (Not one that starts with "<": Claude's own, such as a sub-agent's report, "<agent-message from=…>".)
-      if (a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" && a.prompt.trim() && !a.prompt.trim().startsWith("<")) out.push({ who: "me", t: a.prompt.trim(), ts });
+      // (A slash command typed while Claude works runs at once, and shows as it ran: not again as queued.)
+      if (a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" && a.prompt.trim() && !/^[<\/]/.test(a.prompt.trim())) out.push({ who: "me", t: a.prompt.trim(), ts });
       // A goal's state (/goal): set (sentinel, not met), met, or cleared (sentinel, "met"); the checks between say
       // why it is not met yet (see "Stop hook feedback" below).
       else if (a.type === "goal_status") {

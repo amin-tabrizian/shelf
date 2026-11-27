@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld("api", {
   seenGet: call("seen-get"),
   seenSet: call("seen-set"),
   setKeepAlive: call("set-keep-alive"),
+  keepDefaults: call("keep-defaults"),
   remoteList: call("remote-list"),
   tmuxPath: call("tmux-path"),
   remoteStop: call("remote-stop"),

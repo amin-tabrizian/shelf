@@ -2449,6 +2449,7 @@ function setHost(h) {
 const syncPick = (sel, text) => { $(text).textContent = $(sel).selectedOptions[0]?.textContent || ""; };
 $("mode-select").onchange = () => syncPick("mode-select", "mode-text");
 $("model-select").onchange = () => syncPick("model-select", "model-text");
+$("effort-select").onchange = () => syncPick("effort-select", "effort-text");
 $("agent-select").onchange = () => {
   syncPick("agent-select", "agent-text");
   $("agent-text").closest(".pick").title = ($("agent-select").value ? `Agent: ${$("agent-select").value}` : "Agent") + " (⌘U)";
@@ -2521,7 +2522,7 @@ $("prompt").addEventListener("input", () => $("prompt-msg").classList.add("hidde
 
 // Keys on the new-session page (shown in each word's tooltip): each opens that word's menu. ⌘F (the folder) comes
 // through the Edit menu's Find.
-const HOME_KEYS = { KeyP: "mode-select", KeyL: "model-select", KeyU: "agent-select", KeyO: "host-select" };
+const HOME_KEYS = { KeyP: "mode-select", KeyL: "model-select", KeyE: "effort-select", KeyU: "agent-select", KeyO: "host-select" };
 document.addEventListener("keydown", (e) => {
   if ($("home").classList.contains("hidden") || homeKind === "chat" || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
   if (e.code === "KeyJ") {
@@ -2825,6 +2826,7 @@ async function newBot() {
   const args = ["--session-id", sid];
   if (mode) args.push("--permission-mode", mode);
   if (model) args.push("--model", model);
+  if ($("effort-select").value) args.push("--effort", $("effort-select").value);
   if (agent) args.push("--agent", agent);
   await startTerm(id, args);
   renderHeader();
@@ -2839,6 +2841,7 @@ async function startNew() {
   const args = ["--session-id", sid];
   if ($("mode-select").value) args.push("--permission-mode", $("mode-select").value);
   if ($("model-select").value) args.push("--model", $("model-select").value);
+  if ($("effort-select").value) args.push("--effort", $("effort-select").value); // (this session only)
   if ($("agent-select").value && !$("agent-pick").classList.contains("hidden")) args.push("--agent", $("agent-select").value);
   if (prompt) args.push("--", prompt); // "--": a prompt that starts with "-" is not read as an option
   pending.push({
@@ -5740,6 +5743,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.400.0", items: [
+    "Chat view: a chat at its end stays at its end when you make the window or its pane smaller or larger.",
+    "Chat view (Mac and phone): a slash command (/effort medium, say) typed while Claude works no longer shows twice.",
+    "Model and effort for one session: the chat's ⋯ menu (Mac and phone) and /model or /effort with a value change only that session. Claude saves the choice as your default too; Shelf puts your default back.",
+    "New-session page: an effort choice (⌘E) next to the model, for that session only.",
+  ] },
   { v: "1.399.0", items: [
     "Chat view: ⌘-click a file path (as file.js:120 too) to open it in the file panel, and ⌘⌥-click to see its changes, as in the terminal.",
   ] },
@@ -6456,6 +6465,7 @@ setTimeout(() => window.api.whatsNew().then((r) => r && showWhatsNew(r.since, r.
   setHomeKind(viewKind()); // the first page, as the view
   syncPick("mode-select", "mode-text");
   syncPick("model-select", "model-text");
+  syncPick("effort-select", "effort-text");
   setFolder(null);
   await refresh();
   // Default the new-session folder to the most recent session's folder.
@@ -6579,6 +6589,7 @@ function cvMake(id, t) {
     if (/^\/(effort|model)$/i.test(typed) && !cv.files.length) { ta.value = ""; grow(); cvSlash(t); setTimeout(() => cvMetaMenu(t, cv.meta), 0); return; }
     // Its files (pasted images, dropped files) go first, as their paths: Claude reads them from there.
     const text = [...cv.files.map((f) => f.path.replace(/([^\w@%+=:,./-])/g, "\\$1")), typed].filter(Boolean).join(" ");
+    if (!cv.files.length && /^\/(model|effort)\s+\S/i.test(typed)) { ta.value = ""; grow(); cvOnly(id2, typed).then(() => cvSend(id2, t, typed)); return; }
     if (!text) { if (cv.scr.working) cvStop(t, id2); return; }
     cvSend(id2, t, text);
     if (typed && cv.hist[cv.hist.length - 1] !== typed) cv.hist.push(typed);
@@ -6630,7 +6641,11 @@ function cvMake(id, t) {
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); window.api.termWrite(key(), "\x1b[Z"); } // its mode, as in the terminal
     else if (e.key === "c" && e.ctrlKey && !ta.value && (cv.scr.working || cv.scr.ask)) { e.preventDefault(); cvStop(t, key()); }
   });
-  list.addEventListener("scroll", () => cvOlder(key(), t), { passive: true });
+  list.addEventListener("scroll", () => { cv.atEnd = cvAtEnd(cv); cvOlder(key(), t); }, { passive: true });
+  // The window or the pane made smaller (or larger): a chat at its end stays at its end (the Working line, Claude's
+  // last words), not left where it was with them under the box.
+  cv.atEnd = true;
+  new ResizeObserver(() => { if (cv.atEnd) list.scrollTop = list.scrollHeight; }).observe(list);
   // A pasted image (a screenshot copied to the clipboard): saved to a file (copied to the host, for a session there)
   // and its path added to the box, as when an image is dropped on the session (Claude reads images from a path).
   ta.addEventListener("paste", async (e) => {
@@ -6792,7 +6807,7 @@ function cvMetaMenu(t, anchor) {
     b.append(el("span", "cv-menu-check", on ? "✓" : ""), label);
     if (on && guess) { b.append(el("span", "cv-menu-def", "default")); b.title = "Claude's default: this session may use another"; }
     b.type = "button";
-    b.onclick = () => { menu.remove(); cvSend(id, t, cmd); t.cv.ta.focus(); };
+    b.onclick = async () => { menu.remove(); await cvOnly(id, cmd); cvSend(id, t, cmd); t.cv.ta.focus(); };
     return b;
   };
   const mode = (m) => {
@@ -6809,7 +6824,7 @@ function cvMetaMenu(t, anchor) {
   menu.append(el("div", "cv-menu-head", "Mode"), ...CV_MODES.map(mode), sep(), el("div", "cv-menu-head", "Model"), ...(now.model && !CV_MODELS.some(([, n]) => n === now.model) ? [cvMenuOther(now.model)] : []),
     ...CV_MODELS.map(([mid, name]) => item(name, now.model === name, "/model " + mid, now.guess.model)),
     sep(), el("div", "cv-menu-head", "Effort"), ...CV_EFFORTS.map((x) => item(x, now.effort === x, "/effort " + x, now.guess.effort)),
-    sep(), el("div", "cv-menu-note", "Model and effort: also the default for new sessions."));
+    sep(), el("div", "cv-menu-note", "Model and effort: for this session only."));
   t.cv.root.append(menu);
   const r = anchor.getBoundingClientRect(), box = t.cv.root.getBoundingClientRect();
   menu.style.left = Math.max(8, r.left - box.left) + "px";
@@ -6836,6 +6851,9 @@ function cvSlash(t, take) {
   return true;
 }
 const cvKey = (t) => [...terms].find(([, x]) => x === t)?.[0];
+// /model or /effort with a value: for this session only. Claude saves it as the default too; Shelf puts the default
+// back (see keepDefaults in main.js).
+const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").trim()) ? window.api.keepDefaults(findSession(id)?.host || "").catch(() => {}) : Promise.resolve());
 // The queued messages back into the box to change them: ↑ in Claude's prompt takes them all out of its queue (into
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function cvEditQueue(t, texts) {

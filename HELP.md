@@ -192,6 +192,7 @@ The page shows one line of options and a prompt.
 | Folder | ⌘F | The project folder. For a host, type the path. |
 | Permission mode | ⌘P | default, ask permissions, accept edits, plan mode, auto mode, or bypass permissions. |
 | Model | ⌘L | default, fable, opus, sonnet, or haiku. |
+| Effort | ⌘E | default, low, medium, high, xhigh, or max. For this session only. |
 | Agent | ⌘U | An agent of the account, the project, or a plugin. Shown only if agents are available. |
 | keep running | ⌘J | Refer to [Keep a session running](#keep-a-session-running). |
 
@@ -275,7 +276,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - A message that you send while Claude works shows **Queued** until Claude takes it, as in the terminal. Click **Send now** to give it to Claude at once (as Ctrl-X Ctrl-S in the terminal). Click **Edit** to take the queued messages back into the box to change them (as ↑ in the terminal).
 - While Claude compacts the conversation, the chat says **Compacting conversation…**. A message that you send meanwhile shows **Queued · sends after compacting**, and goes when compacting is done.
 - Important events show as colored lines: the output of a command (for example **Goal set** after `/goal`), **Goal met**, **Interrupted**, a compacted conversation, the recap of Claude, and errors.
-- The **⋯** button next to the box (on the phone, at the top) opens a menu with Claude's mode, model and effort, a ✓ on the current ones. Shelf reads them from Claude's status line, so a change made only for this session shows too. For a session started before Shelf 1.365, restart it to see this. When Shelf cannot tell, it ticks Claude's default, greyed and marked **default**. Shelf runs your own status line after it, so the terminal looks the same; a status line set in a project's settings does not show in sessions Shelf starts. Click one to change Claude's mode (**manual**, **accept edits**, **plan**, or **auto**), model, or effort. For a mode, Shelf pushes Shift-Tab until Claude shows that mode. For a model or effort, Shelf types `/model` or `/effort`, as you would in the terminal, and Claude Code also saves the choice as the default for new sessions. When you type `/model` or `/effort` alone in the box and push Enter, this menu opens, because Claude's own picker for them is a full screen that the chat cannot show. With a value (for example `/effort high`), the command goes to Claude.
+- The **⋯** button next to the box (on the phone, at the top) opens a menu with Claude's mode, model and effort, a ✓ on the current ones. Shelf reads them from Claude's status line, so a change made only for this session shows too. For a session started before Shelf 1.365, restart it to see this. When Shelf cannot tell, it ticks Claude's default, greyed and marked **default**. Shelf runs your own status line after it, so the terminal looks the same; a status line set in a project's settings does not show in sessions Shelf starts. Click one to change Claude's mode (**manual**, **accept edits**, **plan**, or **auto**), model, or effort. For a mode, Shelf pushes Shift-Tab until Claude shows that mode. For a model or effort, Shelf types `/model` or `/effort`, as you would in the terminal. The change is for this session only: Claude Code saves it as the default for new sessions too, and Shelf then puts your default back. When you type `/model` or `/effort` alone in the box and push Enter, this menu opens, because Claude's own picker for them is a full screen that the chat cannot show. With a value (for example `/effort high`), the command goes to Claude, also for this session only. In the terminal, Claude's own picker has **s** for this session only.
 - Push Shift-Tab in the box to change to the next mode, as in the terminal. Ctrl-C also stops Claude.
 - While a goal (`/goal`) is on, **◎ Goal:** and its condition show above the box. Each check that finds it not met yet shows a short line with the reason. **Goal met** or **Goal cleared** shows when it ends.
 - Replies show as formatted text: paragraphs, lists, headings, tables, quotes, rules, struck-out text, and code.
@@ -700,6 +701,7 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 | ⌘F | Folder |
 | ⌘P | Permission mode |
 | ⌘L | Model |
+| ⌘E | Effort |
 | ⌘U | Agent |
 | ⌘J | Keep running, on or off |
 | Enter | Start |

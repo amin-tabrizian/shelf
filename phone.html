@@ -1079,7 +1079,7 @@ $("meta").onclick = (e) => {
   $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !MODELS.some(([, n]) => n === now.model) ? [other(now.model)] : []),
     ...MODELS.map(([id, name]) => row(name, now.model === name, "/model " + id, now.guess.model)),
     el("div", "group", "Effort"), ...EFFORTS.map((x) => row(x, now.effort === x, "/effort " + x, now.guess.effort)),
-    el("div", "note", "Model and effort: also the default for new sessions."));
+    el("div", "note", "Model and effort: for this session only."));
   $("msheet").classList.remove("hidden");
 };
 $("msheet").onclick = (e) => { if (e.target === $("msheet")) $("msheet").classList.add("hidden"); };
