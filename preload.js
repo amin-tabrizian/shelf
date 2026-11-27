@@ -183,8 +183,6 @@ contextBridge.exposeInMainWorld("api", {
     Promise.resolve().then(() => fn(what, arg)).then((r) => ipcRenderer.send("talk-answer", n, r), () => ipcRenderer.send("talk-answer", n, null));
   }),
   phoneSet: call("phone-set"),
-  updateUrlGet: call("update-url-get"),
-  updateUrlSet: call("update-url-set"),
   updateCheck: call("update-check"),
   updateAvailable: call("update-available"),
   updateInstall: call("update-install"),

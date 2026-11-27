@@ -2701,14 +2701,6 @@ const isNewer = (a, b) => {
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
-async function installUpdate() {
-  const parent = focusedWin();
-  const say = (message, detail) => dialog.showMessageBox(parent, { type: "warning", message, detail, buttons: ["OK"] });
-  const pick = await dialog.showOpenDialog(parent, { title: "Install Shelf Update", properties: ["openFile"],
-    filters: [{ name: "Shelf update", extensions: ["shelfupdate"] }] });
-  if (pick.canceled) return;
-  return installUpdateFrom(fs.readFileSync(pick.filePaths[0], "utf8"));
-}
 // A .shelfupdate file's text, checked: { u (its JSON), files ([name, Buffer]) }. Throws if it is not a Shelf update.
 function readUpdate(text) {
   const u = JSON.parse(text);
@@ -2734,9 +2726,7 @@ function putUpdate(u, files) {
 // again (the Mac app, or the server's); the phone reconnects. Only where Shelf runs installed updates (SHELF_LOADER).
 async function phoneInstallUpdate() {
   if (!process.env.SHELF_LOADER) throw new Error("This Shelf runs from its source folder: it does not install updates.");
-  const url = updateLink();
-  if (!/^https:\/\//.test(url)) throw new Error("No update link.");
-  const r = await fetchUpdate(url);
+  const r = await fetchUpdate(UPDATE_URL);
   if (!r.ok) throw new Error(`The update link answered ${r.status}.`);
   const { u, files } = readUpdate(await r.text());
   if (!isNewer(u.version, require("./package.json").version)) throw new Error("Shelf is up to date.");
@@ -2784,80 +2774,19 @@ app.whenReady().then(() => setTimeout(removeOldUpdates, 60000)); // a minute: th
 
 // ---------- updates from a link ----------
 
-// Settings has a link to a .shelfupdate file (state.updateUrl). Shelf checks it at start and every 6 hours;
-// a newer version shows an icon in each window's top bar, and nothing installs without a confirmation.
+// Updates come only from Shelf's GitHub release. Shelf checks it at start and every 6 hours; a newer version shows
+// an icon in each window's top bar, and nothing installs without a confirmation.
 const UPDATE_EVERY = 6 * 60 * 60 * 1000;
+const UPDATE_URL = "https://github.com/eghazisaeedi/shelf/releases/download/latest/Shelf.shelfupdate";
 let updateFound = null; // { version, text, from }
-// A share link with dl=0 gives a web page about the file; dl=1 gives the file.
-const directLink = (u) => String(u || "").trim().replace(/([?&])dl=0(?=&|#|$)/, "$1dl=1");
-// A link that needs a login: the app's defaults.json can name a cookie file (updateCookieFile), in the Netscape format
-// that curl and browser exports use. Each request gets only the cookies of its own host, and only over https. Cookies that
-// the servers set on the way (a login that goes through redirects) are kept for this one download; the file is not written.
-// A Shelf.app can come with an update link and a cookie file for it: defaults.json beside loader.js ({ updateUrl,
-// updateCookieFile }). They are in the app and not in this code, so an update does not bring them to a different app.
-// An empty Update link in Settings uses the app's link.
-let appDefaultsRead = null;
-const appDefaults = () => {
-  if (!appDefaultsRead) {
-    try { appDefaultsRead = JSON.parse(fs.readFileSync(path.join(process.resourcesPath, "app", "defaults.json"), "utf8")) || {}; } catch { appDefaultsRead = {}; }
-  }
-  return appDefaultsRead;
-};
-const updateLink = () => directLink(state.updateUrl || appDefaults().updateUrl);
-const cookieFile = () => String(appDefaults().updateCookieFile || "").trim().replace(/^~(?=\/|$)/, os.homedir());
-function readCookies(file) {
-  const jar = [];
-  for (let line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    if (line.startsWith("#HttpOnly_")) line = line.slice(10);
-    else if (line.startsWith("#")) continue;
-    const f = line.split("\t");
-    if (f.length < 7 || (Number(f[4]) && Number(f[4]) * 1000 < Date.now())) continue;
-    jar.push({ domain: f[0].replace(/^\./, "").toLowerCase(), sub: f[1] === "TRUE" || f[0].startsWith("."), path: f[2] || "/", name: f[5], value: f.slice(6).join("\t") });
-  }
-  return jar;
-}
-const cookieHeader = (jar, u) => jar.filter((c) => (u.hostname === c.domain || (c.sub && u.hostname.endsWith(`.${c.domain}`))) &&
-  (u.pathname === c.path || u.pathname.startsWith(c.path.endsWith("/") ? c.path : `${c.path}/`))).map((c) => `${c.name}=${c.value}`).join("; ");
-function keepCookies(jar, u, lines) {
-  for (const line of lines) {
-    const [pair, ...attrs] = line.split(";").map((s) => s.trim());
-    const eq = pair.indexOf("=");
-    if (eq < 1) continue;
-    const attr = (n) => { const a = attrs.find((x) => x.toLowerCase().startsWith(`${n}=`)); return a ? a.slice(n.length + 1) : ""; };
-    const d = attr("domain").replace(/^\./, "").toLowerCase();
-    const sub = !!d && (u.hostname === d || u.hostname.endsWith(`.${d}`)); // a server sets cookies for its own domain only
-    const c = { domain: sub ? d : u.hostname, sub, path: attr("path") || "/", name: pair.slice(0, eq), value: pair.slice(eq + 1) };
-    const i = jar.findIndex((x) => x.name === c.name && x.domain === c.domain && x.path === c.path);
-    if (i >= 0) jar.splice(i, 1);
-    if (c.value && attr("max-age") !== "0") jar.push(c);
-  }
-}
-async function fetchUpdate(url) {
-  const signal = AbortSignal.timeout(60000), file = cookieFile();
-  if (!file) return fetch(url, { redirect: "follow", signal });
-  let jar;
-  try { jar = readCookies(file); } catch { throw new Error(`Shelf could not read the cookie file ${file}.`); }
-  let u = new URL(url);
-  for (let hop = 0; hop < 10; hop++) {
-    if (u.protocol !== "https:") throw new Error("The link went to a page that is not https.");
-    const cookie = cookieHeader(jar, u);
-    const r = await fetch(u, { redirect: "manual", signal, headers: cookie ? { cookie } : {} });
-    keepCookies(jar, u, r.headers.getSetCookie());
-    const to = r.status >= 300 && r.status < 400 && r.headers.get("location");
-    if (!to) return r;
-    if (r.body) await r.body.cancel();
-    u = new URL(to, u);
-  }
-  throw new Error("The link went through too many redirects.");
-}
+const fetchUpdate = (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(60000) });
 async function checkUpdates(manual = false) {
-  const url = updateLink();
+  const url = UPDATE_URL;
   const say = (message, detail) => manual && dialog.showMessageBox(focusedWin(), { type: "info", message, detail, buttons: ["OK"] });
-  if (!/^https:\/\//.test(url)) { say("No update link.", "Set a link (https) to a .shelfupdate file in Settings."); return { error: "No update link." }; }
   let text;
   try {
     const r = await fetchUpdate(url);
-    if (!r.ok) throw new Error(`The server answered ${r.status}.${[401, 403].includes(r.status) ? (cookieFile() ? " The cookie file can be out of date." : " The link needs a login.") : ""}`);
+    if (!r.ok) throw new Error(`The server answered ${r.status}.`);
     text = await r.text();
   } catch (e) {
     say("Shelf could not check for updates.", String(e.message || e));
@@ -2865,7 +2794,7 @@ async function checkUpdates(manual = false) {
   }
   let version = null;
   try { const u = JSON.parse(text); if (u.format === "shelf-update-1") version = u.version; } catch {}
-  if (!version) { say("The link does not give a Shelf update.", url); return { error: "The link does not give a Shelf update." }; }
+  if (!version) { say("The release does not give a Shelf update.", url); return { error: "The release does not give a Shelf update." }; }
   const current = require("./package.json").version;
   state.updateChecked = Date.now();
   updateFound = isNewer(version, current) ? { version, text, from: url } : null;
@@ -2873,7 +2802,7 @@ async function checkUpdates(manual = false) {
   for (const pc of phone.conns) try { pc.ws.send(JSON.stringify({ t: "update", version: phoneUpdate() })); } catch {} // (the phone's ↑)
   if (manual) {
     if (updateFound) await installUpdateFrom(text, url);
-    else say("Shelf is up to date.", `You have Shelf ${current}; the link has ${version}.`);
+    else say("Shelf is up to date.", `You have Shelf ${current}; the release has ${version}.`);
   }
   return { version, current, newer: !!updateFound };
 }
@@ -2916,8 +2845,9 @@ ipcMain.handle("colors-set", (_e, c) => {
   for (const pc of phone.conns) try { pc.ws.send(JSON.stringify({ t: "colors", ...colors() })); } catch {} // (the phone pages too)
   return state.colors;
 });
-ipcMain.handle("update-url-get", () => updateLink());
-ipcMain.handle("update-url-set", (_e, url) => { state.updateUrl = directLink(url); saveState(); return updateLink(); });
+// (Kept for shelf-server packages from before the link was fixed: they set and read it.)
+ipcMain.handle("update-url-get", () => UPDATE_URL);
+ipcMain.handle("update-url-set", () => UPDATE_URL);
 ipcMain.handle("update-check", () => checkUpdates(true));
 ipcMain.handle("update-available", () => (updateFound ? updateFound.version : null));
 // Download it again on the click: a newer build may be at the link since the last check.
@@ -4494,7 +4424,7 @@ const template = () => [
     submenu: [
       { role: "about" }, { type: "separator" },
       { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
-      ...(process.env.SHELF_LOADER ? [{ label: "Check for Updates…", click: () => checkUpdates(true) }, { label: "Install Update from File…", click: installUpdate }]
+      ...(process.env.SHELF_LOADER ? [{ label: "Check for Updates…", click: () => checkUpdates(true) }]
         // A build that runs the code folder (build-app.sh): restart to pick up code changes. Kept sessions keep running.
         : [{ label: "Restart Shelf", accelerator: "CmdOrCtrl+Alt+R", click: () => { app.relaunch(); app.quit(); } }]),
       { type: "separator" },

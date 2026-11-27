@@ -179,10 +179,9 @@ $("scroll-speed").onchange = async () => { $("scroll-speed").value = await windo
 $("color-reset").onclick = () => { showColors(COLORS_DEFAULT); pushColors(); };
 $("page-clear").oninput = () => { $("page-clear-val").textContent = $("page-clear").value + "%"; window.api.pageClearSet($("page-clear").value); };
 $("update-check").onclick = async () => {
-  $("update-url").value = await window.api.updateUrlSet($("update-url").value);
   $("update-msg").textContent = "Checking…";
   const r = await window.api.updateCheck();
-  $("update-msg").textContent = r.error ? r.error : r.newer ? `Shelf ${r.version} is available.` : `Up to date: you have ${r.current}, the link has ${r.version}.`;
+  $("update-msg").textContent = r.error ? r.error : r.newer ? `Shelf ${r.version} is available.` : `Up to date: you have ${r.current}, the release has ${r.version}.`;
 };
 // Phone access: Apply (and Save) send the fields; the status below them updates while the window is open.
 let phoneWas = null; // the values the fields were last filled from (a field the user edits is left alone)
@@ -250,7 +249,6 @@ async function applyTalk() {
 $("talk-apply").onclick = applyTalk;
 
 $("save").onclick = async () => {
-  await window.api.updateUrlSet($("update-url").value);
   // (a Shelf not restarted since Talk's card came has no talkSet: the rest still saves)
   const tk = talkWas ? await applyTalk().catch(() => null) : null;
   if (tk && tk.invalid) { $("msg").className = "s-err"; $("msg").textContent = `Talk: ${tk.invalid}`; return; }
@@ -268,7 +266,6 @@ async function load() {
   panels = JSON.parse(JSON.stringify(d.panels));
   max = d.max;
   palette = d.palette;
-  $("update-url").value = await window.api.updateUrlGet();
   window.api.phoneGet().then((p) => showPhone(p, true)).catch(() => {}); // (a Shelf not restarted since: the rest still loads)
   if (window.api.talkGet) window.api.talkGet().then((p) => showTalk(p, true)).catch(() => {});
   colorsWas = window.api.colorsGet();

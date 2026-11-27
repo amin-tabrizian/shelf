@@ -5719,6 +5719,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.397.0", items: [
+    "Updates come only from Shelf's GitHub release. Settings > Updates has no link field, and Shelf > Install Update from File is gone.",
+    "Phone access without the app: shelf-server update gets the update from the GitHub release too.",
+  ] },
   { v: "1.395.0", items: [
     "New-session page and Cockpit: the patches of dots move calmer: they roam and sparkle at half the speed, and a large one changes its shape no faster than a mid-size one.",
   ] },

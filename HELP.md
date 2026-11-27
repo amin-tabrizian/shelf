@@ -406,7 +406,7 @@ The page on the phone has these parts:
 | Session menu | Touch and hold a session in the list: **Keep running** (✓ when on), **Pin** or **Unpin**, **Rename**, and **Stop session** (for one that runs). |
 | Kind icons | At the top, as in the sidebar: **Sessions** (>_), **Bots**, and **Chats**. The list shows that kind. |
 | Session list | As the sidebar: **Active** (the sessions that run), **Pinned**, and **Projects** (touch a folder to show or hide its sessions, or its **＋** to start a new session in it). Each session has its status dot, and **∞** if it keeps running. Touch a session to open it. |
-| Update (↑) | At the top, only when a newer Shelf is at the update link (**Settings** > **Updates** on the Mac, or the link of `shelf-server update` on a server). Touch it, then confirm: Shelf installs the update where it runs and starts again, and the phone connects again. Shelf that runs from a source folder does not show it. |
+| Update (↑) | At the top, only when a newer Shelf is in its GitHub release. Touch it, then confirm: Shelf installs the update where it runs and starts again, and the phone connects again. Shelf that runs from a source folder does not show it. |
 | Microphone | At the top, only when **Talk** is on in **Settings**. Touch it to start a conversation in speech with Shelf. Touch it again to stop. Refer to [Talk](#talk). |
 | Search | The magnifier at the top. Type to see the sessions whose name or folder has the text. From 3 letters, Shelf also searches the conversations. Touch **✕** to close it. |
 | Workspace list | At the bottom. Shows only if you have more than one workspace. |
@@ -537,18 +537,12 @@ To start it:
 - On Linux, Shelf accepts a connection to the port only from a program of your user account.
 - A Shelf app on your Mac can show the same sessions at the same time, if the computer is a host of the app. Pins, the archive list, and the names that Shelf gives are different in the two.
 
-To update Shelf on the computer:
+To update Shelf on the computer, run `shelf-server update`. Shelf gets the update from its GitHub release, the same file that updates the app.
 
-1. On the Mac, run `./build-app.sh --update`. This makes `Shelf.shelfupdate`, the same file that updates the app.
-2. Put the file at an https link, or copy the file to the computer.
-3. On the computer, run `shelf-server update <link>` or `shelf-server update <file>`.
-
-- Shelf saves the link. Then `shelf-server update` without a link uses the same link.
-- While Shelf runs, it examines the saved link when it starts and then at intervals of 6 hours. If a more recent version is there, `shelf-server status` tells you. Shelf installs it only when you run `shelf-server update`.
+- While Shelf runs, it examines the release when it starts and then at intervals of 6 hours. If a more recent version is there, `shelf-server status` tells you. Shelf installs it only when you run `shelf-server update`.
 - If the new version does not start, Shelf goes back to the version before it.
 - Sessions with **Keep running** continue through an update.
-- Install only the updates that you get from the author of Shelf.
-- An update does not change `shelf-server` and `headless.js`. To change them, build the package again (`./build-app.sh --headless`) and replace the folder `shelf-headless`. The settings stay.
+- An update does not change `shelf-server` and `headless.js`. To change them, download `Shelf-headless.tgz` from the release again and replace the folder `shelf-headless`. The settings stay.
 
 ## The Cockpit
 
@@ -648,19 +642,14 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 | Colors | Theme, Background, Text | Graphite, Slate, Dark, or your own colors. |
 | Colors | See-through | How much of the desktop shows behind the new-session page and the Cockpit: 0% to 40%, 12% by default. |
 | Phone access | | Refer to [Phone access](#phone-access). |
-| Updates | Update link | A link to a `.shelfupdate` file. |
+| Updates | Check now | Examines the GitHub release for a newer Shelf. |
 
 ## Updates
 
-- Shelf examines the update link when it starts, and then at intervals of 6 hours.
+- Shelf gets updates only from its GitHub release (github.com/eghazisaeedi/shelf). It examines the release when it starts, and then at intervals of 6 hours.
 - If a more recent version is available, **↑ Update** shows in the top bar. Click it to install the update.
-- **Shelf > Check for Updates…** examines the link immediately.
-- A Shelf app can come with its own update link. If **Update link** in **Settings** is empty, Shelf uses the link of the app.
-- A Shelf app can also come with a cookie file, for a link that needs a login.
-- Shelf sends each cookie only to the host that the cookie is for, and only with https. Shelf does not change the file.
-- **Shelf > Install Update from File…** installs a `.shelfupdate` file.
+- **Shelf > Check for Updates…** examines the release immediately.
 - You must approve the installation. The update starts the next time Shelf opens.
-- Install only the updates that you get from the author of Shelf.
 - After an update, Shelf shows the changes of the new version one time.
 - Sessions with **Keep running** do not stop for an update.
 - A Shelf that runs from its code folder has **Shelf > Restart Shelf** (⌥⌘R) and no update commands.

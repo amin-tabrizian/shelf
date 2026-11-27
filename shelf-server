@@ -8,8 +8,7 @@
 #   shelf-server run [options]     run it here, in this terminal (Control-C stops it)
 #   shelf-server enable            start it also when this computer starts (a line in your crontab)
 #   shelf-server disable           do not start it when this computer starts
-#   shelf-server update [<source>] install a newer Shelf, then start it again if it runs. <source>: an https link
-#                                  to a .shelfupdate file (saved: the next update without one uses it), or such a file
+#   shelf-server update            install a newer Shelf from its GitHub release, then start it again if it runs
 #   shelf-server version
 #
 # Options (saved: the next start without them uses the same ones):

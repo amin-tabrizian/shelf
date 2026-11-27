@@ -18,11 +18,10 @@
 //   --profile  the AWS profile for --talk, one of this machine's AWS config. "" is the machine's default credentials.
 //   --region   the AWS region for --talk. Default: us-east-1, or the saved one.
 //
-//   node headless.js --update [<link or file>] [--data <folder>]
+//   node headless.js --update [--data <folder>]
 //
-//   Installs a newer Shelf from a .shelfupdate file (the same file that updates the app: build-app.sh --update), then
-//   ends; it does not start phone access. With an https link: the link is saved, and --update without one uses it
-//   again. The update goes into <data>/code/<version>, and the next start runs it (as loader.js does in the app).
+//   Installs a newer Shelf from Shelf's GitHub release (the same file that updates the app), then ends; it does not
+//   start phone access. The update goes into <data>/code/<version>, and the next start runs it (as loader.js does in the app).
 //
 // The options are saved: a later start without them uses the same ones. Ctrl-C (or a TERM signal) stops it; sessions
 // that are kept running continue. Needs Node 18 or later, python3, the claude command, and tmux.
@@ -314,47 +313,18 @@ if (!UPDATING) setTimeout(() => fs.rmSync(TRYING, { force: true }), 5000).unref(
 
 // ---------- install an update, then end (--update) ----------
 
-// From a link: main.js gets it (with its cookie file, if the app came with one), checks it and installs it, as
-// Shelf > Check for Updates does in the app; its questions are answered with Install (see box above). From a file:
-// checked and installed here, the same way.
+// From Shelf's GitHub release only: main.js gets it, checks it and installs it, as Shelf > Check for Updates does in
+// the app; its questions are answered with Install (see box above).
 async function update(src) {
   const done = (code, text) => { (code === 1 ? console.error : console.log)(text); process.exit(code); }; // 0: installed, 3: nothing newer, 1: failed
   const installed = (v) => fs.existsSync(path.join(CODE, v, "main.js"));
   const current = running.version;
-  if (/^http:\/\//i.test(src)) done(1, "The link must start with https://.");
-  if (src && !/^https:\/\//i.test(src)) {
-    let u, files;
-    try {
-      u = JSON.parse(fs.readFileSync(path.resolve(src.replace(/^~(?=$|\/)/, HOME)), "utf8"));
-      if (u.format !== "shelf-update-1" || !/^\d+\.\d+\.\d+$/.test(u.version)) throw new Error();
-      const names = Object.keys(u.files || {});
-      if (!names.includes("main.js") || !names.includes("package.json") || names.some((n) => !/^[\w.-]+$/.test(n) || n.startsWith("."))) throw new Error();
-      files = names.map((n) => [n, Buffer.from(u.files[n], "base64")]);
-      if (JSON.parse(files.find(([n]) => n === "package.json")[1].toString()).version !== u.version) throw new Error();
-    } catch (e) {
-      done(1, e && e.code === "ENOENT" ? `There is no file ${src}.` : `${src} is not a Shelf update (a .shelfupdate file).`);
-    }
-    if (!newer(u.version, current)) done(3, `Shelf is up to date: you have ${current}; the file has ${u.version}.`);
-    const tmp = path.join(CODE, `${u.version}.tmp-${process.pid}`), dest = path.join(CODE, u.version);
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true });
-      fs.mkdirSync(tmp, { recursive: true });
-      for (const [n, data] of files) fs.writeFileSync(path.join(tmp, n), data);
-      fs.rmSync(dest, { recursive: true, force: true });
-      fs.rmSync(`${dest}.failed`, { recursive: true, force: true }); // installed again: a new try
-      fs.renameSync(tmp, dest);
-    } catch (e) { done(1, `Shelf could not install the update: ${e.message}`); }
-    done(0, `Shelf ${u.version} is installed (you had ${current}).`);
-  }
-  const check = handlers.get("update-check"), setLink = handlers.get("update-url-set");
-  if (!check || !setLink) done(1, "This Shelf cannot update itself from a link. Give a .shelfupdate file instead.");
-  // (a link that does not work is not kept: the one before stays)
-  const before = src && handlers.get("update-url-get") ? await handlers.get("update-url-get")() : null;
-  if (src) await setLink(null, src);
+  if (src) done(1, "Shelf updates only from its GitHub release: run shelf-server update, without a link or file.");
+  const check = handlers.get("update-check");
+  if (!check) done(1, "This Shelf cannot check for updates.");
   const r = await check();
-  if (src && before !== null && (!r || r.error)) await setLink(null, before);
-  if (r && r.error) done(1, /^No update link/.test(r.error) ? "No update link yet. Give it one time: shelf-server update <https link to a .shelfupdate file>" : `Shelf could not check for updates: ${r.error}`);
-  if (!r || !r.newer) done(3, `Shelf is up to date: you have ${current}${r ? `; the link has ${r.version}` : ""}.`);
+  if (r && r.error) done(1, `Shelf could not check for updates: ${r.error}`);
+  if (!r || !r.newer) done(3, `Shelf is up to date: you have ${current}${r ? `; the release has ${r.version}` : ""}.`);
   if (installed(r.version)) done(0, `Shelf ${r.version} is installed (you had ${current}).`);
   done(1, `Shelf could not install ${r.version}.${said.length ? ` ${said[said.length - 1]}` : ""}`);
 }

@@ -41,18 +41,18 @@ The other person does these steps:
 3. Open **System Settings > Privacy & Security**. Click **Open Anyway** for Shelf, then confirm.
    Instead of steps 2 and 3, you can run `xattr -dr com.apple.quarantine ~/Applications/Shelf.app` one time.
 
-### Give updates to other persons
+### Publish updates
 
-To make an update, run `./build-app.sh --update`. The script puts `Shelf.shelfupdate` in the code folder.
-The file contains only the code of Shelf (about 270 KB). Send the file to the other person.
+Shelf gets updates only from its GitHub release (`latest` in github.com/eghazisaeedi/shelf).
+To publish one, build the 3 files at the same version and replace them in the release:
 
-The other person selects **Shelf > Install Update** and selects the file. Shelf asks to install, then restarts.
-macOS does not show a warning for an update.
+```
+./build-app.sh --update && ./build-app.sh --headless
+gh release upload latest Shelf.shelfupdate Shelf-headless.tgz Shelf.zip --clobber -R eghazisaeedi/shelf
+```
 
-- Each build increases the version by 0.1. Shelf installs only a version that is newer than the version it has.
-- Nothing checks who made an update file. Tell the other persons to install only the files that they get from you.
-- If an update does not start, Shelf starts the version before it.
-- An update cannot change Electron or the terminal library. For these changes, send a new `Shelf.zip`.
+Shelf checks the release at start and every 6 hours, and asks before it installs. An update cannot change Electron
+or the terminal library. For these changes, publish a new `Shelf.zip`.
 
 ## Start the app
 
