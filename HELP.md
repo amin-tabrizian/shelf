@@ -264,6 +264,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - The **⋯** menu starts with how full the context of the session is, for example **Context: 4% used (43k of 1M)** (for sessions that Shelf started).
 - A code block in a reply has **Copy** at its top right (it shows when you point at the block): it copies all of the block.
 - A shell command (`! <command>`) shows as your message, and its output as a line under it.
+- ⌘-click a file path in a message (for example `main.js:120`) to open it in the file panel. ⌘⌥-click it to see its changes. This works as in the terminal.
 - A side question (`/btw`) shows as a card with its answer, until you click **Close** (or push Esc in the box) or send a message. The Cockpit's own `/btw` questions do not show: Shelf closes their box.
 - Voice: if Claude's voice dictation is on (`/voice`), hold Space in the empty box to speak, as in Claude's terminal. The line says **Listening…**. When you let go, the text that Claude writes goes into the box: read it, then push Enter. In tap mode (`/voice tap`), push Space once to start and once to stop. This works only for a session on this Mac, because Claude uses the microphone of the Mac.
 - When Claude asks a question, its choices show as buttons.

@@ -3424,6 +3424,10 @@ function pathAt(term, e) {
     word = p.slice(k) + word;
     start = k;
   }
+  return pathOf(word);
+}
+// A word as a path: { path, line } (from "path:line" or "path:line:col"), or null when it does not look like one.
+function pathOf(word) {
   word = word.replace(/[.:]+$/, "");
   const m = word.match(/^(.*?)(?::(\d+))?(?::\d+)?$/);
   const p = m[1], line = m[2] ? +m[2] : 0;
@@ -3431,6 +3435,21 @@ function pathAt(term, e) {
   if (!p.includes("/") && !/^[\w.-]+\.[A-Za-z][\w]{0,9}$/.test(p)) return null;
   if (/^\d/.test(p) && !p.includes("/")) return null; // a number like 1.5
   return { path: p, line };
+}
+// Paths at the mouse in the chat: the whole code span there (it may have spaces), then the word there.
+function cvPathsAt(e) {
+  const r = document.caretRangeFromPoint?.(e.clientX, e.clientY), n = r?.startContainer;
+  if (!n || n.nodeType !== 3) return [];
+  const t = n.data;
+  let a = r.startOffset, b = r.startOffset;
+  while (a > 0 && PATH_CHAR.test(t[a - 1])) a--;
+  while (b < t.length && PATH_CHAR.test(t[b])) b++;
+  const out = [], code = n.parentElement?.closest("code");
+  const c = code && pathOf(code.textContent.trim());
+  if (c) out.push(c);
+  const w = a < b && pathOf(t.slice(a, b));
+  if (w && !out.some((x) => x.path === w.path)) out.push(w);
+  return out;
 }
 
 let fileCtx = null; // { cwd, host, path (as shown), line }
@@ -5721,6 +5740,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.399.0", items: [
+    "Chat view: ⌘-click a file path (as file.js:120 too) to open it in the file panel, and ⌘⌥-click to see its changes, as in the terminal.",
+  ] },
   { v: "1.398.0", items: [
     "Talk: the voice no longer says that it checks something without a request to the session. A conversation no longer ends when its connection is renewed after the voice spoke last.",
     "Cockpit: a session open on any screen (a window or a phone, of this Mac, another Mac or a server) is no longer asked with /btw. Before, another Mac's chat view could close the question and the Cockpit showed \"No reply\".",
@@ -6573,6 +6595,19 @@ function cvMake(id, t) {
   };
   bar.onsubmit = (e) => { e.preventDefault(); submit(); };
   list.addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a) { e.preventDefault(); window.api.openUrl(a.href); } });
+  // ⌘-click a path in the chat: it opens in the file panel; ⌘⌥-click: its changes, if it has any. As in the terminal.
+  list.addEventListener("mousedown", (e) => {
+    if (!e.metaKey || e.button !== 0 || e.target.closest("a[href]")) return;
+    const cands = cvPathsAt(e);
+    if (!cands.length) return;
+    e.preventDefault();
+    const s = findSession(key()), where = s?.cwd || "", host = s?.host || "";
+    window.api.firstExisting(cands.map((c) => c.path), where, host).then((i) => {
+      const pick = cands[i >= 0 ? i : cands.length - 1];
+      openFile(pick.path, pick.line, where, host, e.altKey);
+    });
+  });
+  list.addEventListener("mousemove", (e) => { list.style.cursor = e.metaKey && cvPathsAt(e).length ? "pointer" : ""; });
   ta.addEventListener("input", () => { if (cv.histAt >= 0 && ta.value !== cv.hist[cv.histAt]) cv.histAt = -1; grow(); cvGoIcon(t); cvSlash(t); }); // (an edited recalled message is no longer "in the history")
   ta.addEventListener("blur", () => setTimeout(() => t.cv.root.querySelector(".cv-slash")?.remove(), 150));
   ta.addEventListener("keyup", (e) => { if (e.key === " ") cvVoice(t, key(), e, false); });
