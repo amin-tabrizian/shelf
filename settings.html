@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Shelf Settings</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body { display: block; overflow: auto; background: var(--bg); color: var(--fg); }
+    .s-top { height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; color: var(--dim); }
+    .s-main { max-width: 800px; margin: 0 auto; padding: 8px 24px 96px; }
+    .s-intro { color: var(--dim); font-size: 12.5px; line-height: 1.5; margin: 0 0 18px; }
+    .s-card { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px 12px; margin-bottom: 14px; background: var(--side); }
+    .s-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .s-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .s-name { flex: 1; font-size: 14px; font-weight: 600; }
+    .s-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+    .s-label { width: 120px; flex: none; color: var(--dim); font-size: 12px; }
+    .s-section { color: var(--fg); font-size: 12px; font-weight: 600; margin: 14px 0 4px; }
+    .s-label { width: 150px !important; }
+    .s-cols { margin-bottom: 0; }
+    .s-cols span { flex: 1; min-width: 0; color: var(--dim); font-size: 11.5px; padding-left: 2px; }
+    .s-cols .s-colx { flex: none; width: 26px; }
+    .s-sub { color: var(--faint); font-size: 11.5px; margin: 10px 0 4px; }
+    input.s-in { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--fg);
+      padding: 5px 8px; font: 12.5px var(--mono); outline: none; }
+    input.s-in:focus { border-color: var(--logo-3); }
+    input.s-in.s-title { font: 600 13px -apple-system, sans-serif; }
+    .s-btn { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--dim); padding: 4px 10px; font-size: 12px; cursor: pointer; flex: none; }
+    .s-btn:hover { color: var(--fg); background: var(--hover); }
+    .s-btn.s-x { border: 0; padding: 4px 0; width: 26px; text-align: center; } /* as wide as the column spacers (s-colx) */
+    .s-btn.s-danger:hover { color: var(--red); }
+    .s-btn.s-primary { background: var(--active); color: var(--fg); }
+    .s-foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 12px 24px;
+      background: var(--bg); border-top: 1px solid var(--border); }
+    .s-err { flex: 1; color: var(--red); font-size: 12px; }
+    .s-ok { flex: 1; color: var(--dim); font-size: 12px; }
+    .s-pick { width: 30px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; flex: none; }
+    .s-pick::-webkit-color-swatch-wrapper { padding: 3px; }
+    .s-pick::-webkit-color-swatch { border: 0; border-radius: 3px; }
+    input.s-in.s-hex { flex: none; width: 100px; }
+    /* Dark like the other fields (macOS draws a light menu button otherwise), with its own arrow. */
+    .s-selwrap { position: relative; flex: none; display: inline-flex; }
+    .s-selwrap::after { content: "▾"; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; font-size: 11px; }
+    select.s-in.s-select { -webkit-appearance: none; appearance: none; flex: none; width: 140px; padding-right: 24px; cursor: pointer;
+      font: 12.5px -apple-system, sans-serif; background: var(--bg); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px; padding: 5px 24px 5px 8px; outline: none; }
+    select.s-in.s-select:focus { border-color: var(--logo-3); }
+    .s-host-head { display: flex; align-items: center; justify-content: space-between; }
+    .s-btn.s-small { padding: 2px 8px; font-size: 11.5px; font-weight: 400; }
+    .s-quick-status { flex: none; color: var(--dim); font-size: 12px; }
+    .s-quick-status.ok { color: var(--green); }
+    input.s-in.s-key { flex: 0 1 220px; }
+    .s-range { flex: 0 1 220px; accent-color: var(--logo-2); }
+    .s-check { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; cursor: pointer; }
+    .s-link { background: none; border: 0; padding: 0; color: var(--dim); font-size: 12px; cursor: pointer; flex: none; }
+    .s-link:hover { color: var(--fg); text-decoration: underline; }
+    input.s-in.s-port { flex: none; width: 100px; }
+    .s-qr { display: flex; align-items: center; gap: 16px; margin: 10px 0 4px; }
+    .s-qr canvas { flex: none; border-radius: 6px; image-rendering: pixelated; }
+    .s-qr span { color: var(--dim); font-size: 12px; line-height: 1.5; min-width: 0; }
+    .s-qr b { color: var(--fg); font: 12.5px var(--mono); word-break: break-all; user-select: text; -webkit-user-select: text; }
+    .s-warn { color: var(--red); }
+  </style>
+</head>
+<body>
+  <div class="s-top drag">Settings</div>
+  <div class="s-main">
+    <p class="s-intro">Each workspace is a window for one Claude account. A <b>Claude config folder</b> is where Claude keeps its login, settings and sessions: normally <code>~/.claude</code>, or another such as <code>~/.claude-work</code> for a second account. <b>New sessions start in</b> is the folder a new session opens in.</p>
+    <div id="panels"></div>
+    <button id="add-panel" class="s-btn">＋ Add workspace</button>
+    <div class="s-card" style="margin-top: 22px">
+      <div class="s-head"><span class="s-name">Sessions</span></div>
+      <div class="s-row"><span class="s-label">Font size</span><span class="s-selwrap"><select id="term-font" class="s-in s-select"><option value="11">11 px</option><option value="12">12 px</option><option value="13">13 px</option><option value="14">14 px</option><option value="15">15 px</option><option value="16">16 px</option><option value="17">17 px</option><option value="18">18 px</option></select></span></div>
+      <div class="s-sub">Of sessions, chats and the new-session page. Applies at once.</div>
+      <div class="s-row"><label class="s-check"><input type="checkbox" id="chat-view" /> Chat view</label></div>
+      <div class="s-sub">Sessions start as a chat: your messages and Claude's replies, with its current step while it works. Off: they start as their terminals. Either way, the icon at the top switches a session between the two.</div>
+      <div class="s-row"><label class="s-check"><input type="checkbox" id="cockpit-auto" /> Cockpit: update each one when it finishes work</label></div>
+      <div class="s-sub">Asks with /btw, a side question: nothing is added to its conversation. Off: only when you click Ask all or ⟳.</div>
+      <div class="s-row"><label class="s-check"><input type="checkbox" id="fullscreen" /> Claude fullscreen rendering</label></div>
+      <div class="s-row" id="speed-row"><span class="s-label">Scroll speed</span><input type="range" id="scroll-speed" min="1" max="10" step="1" class="s-range" /><span id="scroll-speed-val" class="s-quick-status"></span></div>
+      <div class="s-sub">On: smoother drawing, and the mouse wheel scrolls inside Claude (no scroll bar), at the scroll speed above. Off: the session's history scrolls in the terminal, with a scroll bar. For sessions started or reopened afterwards.</div>
+    </div>
+    <div class="s-card">
+      <div class="s-head"><span class="s-name">Sidebar</span></div>
+      <div class="s-row"><span class="s-label">Folders start</span><span class="s-selwrap"><select id="folders-start" class="s-in s-select"><option value="open">Open</option><option value="collapsed">Collapsed</option></select></span></div>
+      <div class="s-sub">Changing this opens or collapses all folders. Each folder you open or collapse yourself stays that way.</div>
+      <div class="s-row"><span class="s-label">Sort folders</span><span class="s-selwrap"><select id="folders-sort" class="s-in s-select"><option value="recent">Most recent</option><option value="manual">Manual</option></select></span></div>
+      <div class="s-sub">Manual: drag a folder's name in the sidebar to move it. New folders show at the top.</div>
+    </div>
+    <div class="s-card">
+      <div class="s-head"><span class="s-name">Colors</span><button id="color-reset" class="s-btn">Reset</button></div>
+      <div class="s-row"><span class="s-label">Theme</span><span class="s-selwrap"><select id="theme" class="s-in s-select"><option value="graphite">Graphite</option><option value="slate">Slate</option><option value="dark">Dark</option><option value="custom" disabled>Custom</option></select></span></div>
+      <div class="s-row"><span class="s-label">Background</span><input id="bg-pick" type="color" class="s-pick" /><input id="bg-hex" class="s-in s-hex" spellcheck="false" /></div>
+      <div class="s-row"><span class="s-label">Text</span><input id="fg-pick" type="color" class="s-pick" /><input id="fg-hex" class="s-in s-hex" spellcheck="false" /></div>
+      <div class="s-sub">The other greys (borders, dim text) are mixed from these two.</div>
+      <div class="s-row"><span class="s-label">See-through</span><input type="range" id="page-clear" min="0" max="40" step="1" class="s-range" /><span id="page-clear-val" class="s-quick-status"></span></div>
+      <div class="s-sub">Of the new-session page and the Cockpit: how much of the desktop shows behind them. 12% by default.</div>
+    </div>
+    <div class="s-card">
+      <div class="s-head"><span class="s-name">Phone access</span><button id="phone-apply" class="s-btn">Apply</button></div>
+      <div class="s-row"><label class="s-check"><input type="checkbox" id="phone-on" /> Show the sessions on a phone, through a tunnel</label></div>
+      <div class="s-row"><span class="s-label">Port</span><input id="phone-port" class="s-in s-port" inputmode="numeric" spellcheck="false" /></div>
+      <div class="s-row"><span class="s-label">Tunnel command</span><input id="phone-cmd" class="s-in" placeholder="For example: tailscale serve {port}" spellcheck="false" /></div>
+      <div class="s-sub" id="phone-msg"></div>
+      <div class="s-qr hidden" id="phone-qr-row"><canvas id="phone-qr"></canvas><span>Scan this code with the phone, or open this link in its browser:<br /><b id="phone-link"></b></span></div>
+      <div class="s-sub">Shelf serves a page with the sessions on this Mac only (127.0.0.1) and has no login of its own: your tunnel does the login. <span class="s-warn">Use a tunnel that only you can open. Each person who can open the link can use your sessions.</span> Shelf runs the tunnel command while phone access is on ({port} in it is the port), and takes the latest https link it prints.</div>
+    </div>
+    <div class="s-card hidden" id="talk-card">
+      <div class="s-head"><span class="s-name">Talk</span><button id="talk-apply" class="s-btn">Apply</button></div>
+      <div class="s-row"><label class="s-check"><input type="checkbox" id="talk-on" /> Speak with Shelf, in its windows and on the phone page (Amazon Nova Sonic, in your AWS account)</label></div>
+      <div class="s-row"><span class="s-label">AWS profile</span><input id="talk-profile" class="s-in" placeholder="Empty: the default AWS credentials of this Mac" spellcheck="false" /></div>
+      <div class="s-row"><span class="s-label">AWS region</span><input id="talk-region" class="s-in" placeholder="us-east-1" spellcheck="false" /></div>
+      <div class="s-row"><span class="s-label">Model</span><input id="talk-model" class="s-in" placeholder="amazon.nova-2-sonic-v1:0" spellcheck="false" /></div>
+      <div class="s-sub" id="talk-msg"></div>
+    </div>
+    <div class="s-card">
+      <div class="s-head"><span class="s-name">Updates</span></div>
+      <div class="s-row"><span class="s-label">Update link</span><input id="update-url" class="s-in" placeholder="https://… link to a .shelfupdate file" spellcheck="false" /><button id="update-check" class="s-btn">Check now</button></div>
+      <div class="s-sub" id="update-msg">Shelf checks this link at start and every 6 hours, and shows ↑ Update in the top bar when a newer version is there.</div>
+    </div>
+  </div>
+  <div class="s-foot">
+    <span id="msg" class="s-ok"></span>
+    <button id="cancel" class="s-btn">Cancel</button>
+    <button id="save" class="s-btn s-primary">Save</button>
+  </div>
+  <div id="menu" class="menu hidden"></div>
+  <script src="settings.js"></script>
+</body>
+</html>

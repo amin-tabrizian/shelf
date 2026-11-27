@@ -1,0 +1,176 @@
+#!/bin/bash
+# Starts and stops Shelf's phone access on a computer without a screen (headless.js beside this file).
+#
+#   shelf-server start [options]   start it in the background, then show the link and the QR code for the phone
+#   shelf-server stop              stop it (sessions that are kept running continue)
+#   shelf-server status            is it running, and what it showed last
+#   shelf-server log               all that it wrote since the last start
+#   shelf-server run [options]     run it here, in this terminal (Control-C stops it)
+#   shelf-server enable            start it also when this computer starts (a line in your crontab)
+#   shelf-server disable           do not start it when this computer starts
+#   shelf-server update [<source>] install a newer Shelf, then start it again if it runs. <source>: an https link
+#                                  to a .shelfupdate file (saved: the next update without one uses it), or such a file
+#   shelf-server version
+#
+# Options (saved: the next start without them uses the same ones):
+#   --tunnel "<command>"   the command that starts your tunnel; {port} in it is the port
+#   --port <number>        the port of the phone page on this computer (default 7717)
+#   --config <folder>      the Claude config folder (default ~/.claude)
+#   --start <folder>       the folder that a new session starts in
+#   --data <folder>        where Shelf keeps its settings (default ~/.config/Shelf)
+#   --talk on|off          a spoken conversation on the phone page, with Amazon Nova Sonic in your AWS account
+#   --profile <name>       the AWS profile for --talk ("" is the default credentials of this computer)
+#   --region <name>        the AWS region for --talk (default us-east-1)
+#
+# Needs Node.js 18 or later, python3, tmux, and the claude command.
+set -uo pipefail
+
+# The folder of this file, also when it is started through a link (ln -s .../shelf-server ~/.local/bin/).
+SELF="$0"
+while [ -L "$SELF" ]; do
+  T="$(readlink "$SELF")"
+  case "$T" in /*) SELF="$T" ;; *) SELF="$(dirname "$SELF")/$T" ;; esac
+done
+DIR="$(cd "$(dirname "$SELF")" && pwd)"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/shelf"
+PIDFILE="$STATE/server.pid"
+LOG="$STATE/server.log"
+
+usage() { sed -n '2,/^set -uo/p' "$SELF" | sed '$d' | sed 's/^# \{0,1\}//'; }
+
+# Started by cron (when the computer starts) there is no login: SHELL is /bin/sh and no language is set. Shelf starts
+# Claude through $SHELL, as a terminal tab does (your shell's start-up files set the PATH where node and claude
+# are): so SHELL is the shell of your account here, and text is UTF-8.
+ACCOUNT_SHELL="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)"
+if [ -n "$ACCOUNT_SHELL" ] && [ -x "$ACCOUNT_SHELL" ]; then export SHELL="$ACCOUNT_SHELL"; fi
+if [ -z "${LANG:-}${LC_ALL:-}" ]; then export LANG=en_US.UTF-8; fi
+
+# Start when the computer starts: one line in the user's crontab, known by its mark. The other lines stay as they are.
+BOOT_MARK="# shelf-server: start at boot"
+# The crontab's text in CRON; fails (with cron's words) when it cannot be read. "no crontab" is an empty one.
+read_cron() {
+  if ! command -v crontab >/dev/null 2>&1; then echo "crontab is not installed here: Shelf cannot start at boot." >&2; return 1; fi
+  local out
+  if out="$(crontab -l 2>&1)"; then CRON="$out"; return 0; fi
+  case "$out" in *"no crontab"*) CRON=""; return 0 ;; esac
+  echo "Could not read your crontab: $out" >&2
+  return 1
+}
+boot_on() { crontab -l 2>/dev/null | grep -qF "$BOOT_MARK"; }
+# CRON without Shelf's line, then with LINE added if there is one; an empty result removes the crontab.
+write_cron() {
+  local rest
+  rest="$(printf '%s\n' "$CRON" | grep -vF "$BOOT_MARK" | sed '/./,$!d' || true)"
+  if [ -n "${1:-}" ]; then rest="${rest:+$rest
+}$1"; fi
+  if [ -n "$rest" ]; then printf '%s\n' "$rest" | crontab -; else crontab -r 2>/dev/null || true; fi
+}
+
+# Node.js: on the PATH here, or on the login shell's (where a version manager puts it). The program itself, not a
+# version manager's stand-in, so that it also starts without that PATH.
+find_node() {
+  local n=""
+  if command -v node >/dev/null 2>&1; then n="$(node -p process.execPath 2>/dev/null)"; fi
+  if [ -z "$n" ]; then n="$("${SHELL:-/bin/sh}" -ilc 'node -p process.execPath' 2>/dev/null | tail -n 1)"; fi
+  if [ -z "$n" ] || [ ! -x "$n" ]; then echo "Node.js is not installed (or not on the PATH of your login shell). Install Node.js 18 or later." >&2; exit 1; fi
+  if ! "$n" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then echo "Node.js $("$n" --version) is too old: Shelf needs 18 or later." >&2; exit 1; fi
+  NODE="$n"
+}
+pid() { [ -f "$PIDFILE" ] && cat "$PIDFILE" 2>/dev/null; }
+running() { local p; p="$(pid)"; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+# What it showed last: from the last line that starts a report ("Shelf <version>: …", or an error) to the end.
+last_report() { [ -f "$LOG" ] && awk '/^$/ { buf = ""; next } { buf = buf $0 "\n" } END { printf "%s", buf }' "$LOG"; }
+
+case "${1:-}" in
+  start)
+    shift
+    if running; then echo "Shelf is running already (process $(pid)). To start it with other options: shelf-server stop, then start."; last_report; exit 0; fi
+    find_node
+    mkdir -p "$STATE"
+    : > "$LOG"
+    rm -f "$PIDFILE"
+    # Apart from this terminal, so that it stays when you log out.
+    if command -v setsid >/dev/null 2>&1; then SHELF_PIDFILE="$PIDFILE" setsid nohup "$NODE" "$DIR/headless.js" "$@" >> "$LOG" 2>&1 < /dev/null &
+    else SHELF_PIDFILE="$PIDFILE" nohup "$NODE" "$DIR/headless.js" "$@" >> "$LOG" 2>&1 < /dev/null & fi
+    STARTED=$!
+    # Until it shows the link (or says that there is no tunnel command, or why it could not start): up to 40 s.
+    for i in $(seq 1 80); do
+      sleep 0.5
+      # (after 2 s: its own process number is in the file by then)
+      if [ "$i" -gt 4 ] && ! running; then echo "Shelf did not start:"; cat "$LOG"; exit 1; fi
+      grep -q "^Open on the phone: \|^No tunnel command\|^The tunnel command stopped\|is in use\|^Could not start" "$LOG" 2>/dev/null && break
+    done
+    sleep 0.5 # (the QR code comes with the link)
+    last_report
+    echo
+    echo "Shelf runs in the background (process $(pid)). To stop it: shelf-server stop"
+    ;;
+  stop)
+    if ! running; then echo "Shelf is not running."; rm -f "$PIDFILE"; exit 0; fi
+    P="$(pid)"
+    kill -TERM "$P" 2>/dev/null
+    for _ in $(seq 1 20); do kill -0 "$P" 2>/dev/null || break; sleep 0.25; done
+    if kill -0 "$P" 2>/dev/null; then kill -KILL "$P" 2>/dev/null; fi
+    rm -f "$PIDFILE"
+    echo "Shelf stopped."
+    ;;
+  status)
+    if boot_on; then echo "Starts when this computer starts: yes (shelf-server disable turns it off)."; fi
+    if running; then echo "Shelf is running (process $(pid))."; last_report; else echo "Shelf is not running."; exit 1; fi
+    ;;
+  enable)
+    read_cron || exit 1
+    # (a % in a crontab line is a line break: written \%)
+    write_cron "@reboot \"${DIR//%/\\%}/shelf-server\" start >/dev/null 2>&1 $BOOT_MARK" || { echo "Could not change your crontab." >&2; exit 1; }
+    echo "Shelf now starts when this computer starts, with the saved options (shelf-server disable turns it off)."
+    if ! running; then echo "It is not running now: shelf-server start"; fi
+    ;;
+  disable)
+    read_cron || exit 1
+    write_cron "" || { echo "Could not change your crontab." >&2; exit 1; }
+    echo "Shelf no longer starts when this computer starts."
+    ;;
+  log)
+    if [ -f "$LOG" ]; then cat "$LOG"; else echo "No log yet."; fi
+    ;;
+  run)
+    shift
+    find_node
+    exec "$NODE" "$DIR/headless.js" "$@"
+    ;;
+  update)
+    shift
+    find_node
+    # (--data <folder>, if Shelf runs with one: also for the start after the update)
+    DATA_OPT=()
+    for ((i = 1; i <= $#; i++)); do
+      if [ "${!i}" = "--data" ]; then j=$((i + 1)); DATA_OPT=(--data "${!j:-}"); fi
+    done
+    WAS=0
+    if running; then WAS=1; fi
+    "$NODE" "$DIR/headless.js" --update "$@"
+    RC=$?
+    if [ "$RC" = 3 ]; then exit 0; fi # nothing newer
+    if [ "$RC" != 0 ]; then exit "$RC"; fi
+    if [ "$WAS" = 1 ]; then
+      "$SELF" stop > /dev/null
+      "$SELF" start ${DATA_OPT[@]+"${DATA_OPT[@]}"}
+      if grep -q "did not start" "$LOG" 2>/dev/null; then echo "The update did not start: Shelf runs the version before it (shelf-server log shows why)."; fi
+    else
+      echo "It runs at the next start: shelf-server start"
+    fi
+    ;;
+  version)
+    shift
+    find_node
+    "$NODE" "$DIR/headless.js" --version "$@"
+    ;;
+  ""|-h|--help|help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $1" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,130 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' file:; img-src 'self' data:" />
+  <title>Shelf</title>
+  <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="sidebar-top drag">
+      <div class="top-tag"><button id="ws-btn" class="ws-btn no-drag" title="Workspaces"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="1.75" width="9.75" height="8" rx="1.6"/><path d="M11.5 11.5v1.15a1.6 1.6 0 0 1-1.6 1.6H3.35a1.6 1.6 0 0 1-1.6-1.6V7.6A1.6 1.6 0 0 1 3.35 6H4.5"/></svg></button><button id="cockpit-btn" class="ws-btn no-drag" title="Cockpit: your live sessions and bots" aria-label="Cockpit"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.3 11.8a6 6 0 1 1 11.4 0"/><path d="M8 10.6 10.7 6.7"/><circle cx="8" cy="10.9" r=".9" fill="currentColor"/></svg></button><span id="panel-label" class="panel-label hidden"></span><button id="update-btn" class="update-ico no-drag hidden"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2"/></svg></button></div>
+      <button id="search-btn" class="icon-btn no-drag" title="Search (⌘K)">⌕</button>
+      <button id="collapse-btn" class="icon-btn no-drag" title="Hide sidebar (⌘\)">◫</button>
+    </div>
+    <div class="nav">
+      <div class="new-row"><div class="nav-item" id="new-btn"><span class="ico">＋</span>New</div><span class="seg mode-seg"><span class="seg-opt" id="mode-code" title="Code: your sessions (⌘1)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6.5 8 3 11.5M8.5 12h4.5"/></svg></span><span class="seg-opt" id="mode-bot" title="Bots: Claudes with a name, a folder and a memory of their own (⌘2)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="11" height="8" rx="2"/><path d="M8 5V2.8"/><circle cx="8" cy="2.3" r=".6" fill="currentColor"/><path d="M6 8.6v.8M10 8.6v.8"/></svg></span><span class="seg-opt" id="mode-chat" title="Chat: questions on the side, with nothing from your setup (⌘3)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2.5c3.3 0 6 2.1 6 4.8s-2.7 4.8-6 4.8c-.7 0-1.4-.1-2-.3L3 13.3l.8-2.6C2.7 9.8 2 8.6 2 7.3 2 4.6 4.7 2.5 8 2.5z"/></svg></span></span></div>
+      <div class="nav-item search-item hidden"><span class="ico">⌕</span><input id="search" placeholder="Search" spellcheck="false" /><span id="search-clear" class="search-x hidden" title="Clear (Ctrl+C)">✕</span></div>
+    </div>
+    <div id="list"></div>
+    <div class="sidebar-bottom">
+      <div id="conns" class="conns"></div>
+      <div id="roots" class="roots hidden"></div>
+      <button id="archived-btn" class="icon-btn small" title="Archived sessions and hidden folders">▤</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="talk-line" class="hidden"></div>
+    <header id="topbar" class="drag">
+      <button id="expand-btn" class="icon-btn no-drag hidden" title="Show sidebar (⌘\)">◫</button>
+      <button id="ws-btn-top" class="ws-btn no-drag" title="Workspaces"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="1.75" width="9.75" height="8" rx="1.6"/><path d="M11.5 11.5v1.15a1.6 1.6 0 0 1-1.6 1.6H3.35a1.6 1.6 0 0 1-1.6-1.6V7.6A1.6 1.6 0 0 1 3.35 6H4.5"/></svg></button><button id="cockpit-btn-top" class="ws-btn no-drag" title="Cockpit: your live sessions and bots" aria-label="Cockpit"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.3 11.8a6 6 0 1 1 11.4 0"/><path d="M8 10.6 10.7 6.7"/><circle cx="8" cy="10.9" r=".9" fill="currentColor"/></svg></button><span id="panel-label-top" class="panel-label hidden"></span><button id="update-btn-top" class="update-ico no-drag hidden"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2"/></svg></button>
+      <div id="title" class="title no-drag" title="Click to rename"></div>
+      <div id="subtitle" class="subtitle"></div>
+      <div class="spacer"></div>
+      <div id="top-bars"></div>
+      <div id="top-actions" class="top-actions no-drag">
+      <div class="actions no-drag">
+        <button class="btn ico hidden" id="talk-btn" title="Talk" aria-label="Talk"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/></svg></button>
+        <button class="btn ico" id="shell-btn" title="Terminal (⌘T)" aria-label="Terminal"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M4.5 6.2 6.8 8 4.5 9.8M8.5 10h3"/></svg></button>
+      </div>
+      <div id="session-actions" class="actions no-drag hidden">
+        <button class="btn ico" id="changes-btn" title="Changes (⇧⌘D)" aria-label="Changes"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v6M5 5.5h6M5 12.5h6"/></svg></button>
+      </div>
+      </div>
+    </header>
+
+    <div id="content">
+      <section id="home">
+        <canvas id="home-dots" aria-hidden="true"></canvas>
+        <div class="tty">
+          <div class="tty-head">
+            <svg class="tty-logo" viewBox="0 0 130 120" width="44" height="41" aria-hidden="true"><rect x="10" y="84" width="110" height="30" rx="8" fill="#6e6e76"/><rect x="20" y="50" width="98" height="30" rx="8" fill="#8a8a92"/><rect x="4" y="16" width="104" height="30" rx="8" fill="#a8a8ae"/><path d="M22 24L32 31L22 38M40 38H56" fill="none" stroke="#151515" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <pre class="tty-art" aria-label="Shelf">┌─┐┬ ┬┌─┐┬  ┌─┐
+└─┐├─┤├┤ │  ├┤
+└─┘┴ ┴└─┘┴─┘└</pre>
+            <span class="tty-dim" id="home-kind">new session</span>
+          </div>
+          <div class="tty-ctx chat-only"><span class="tty-dim">nothing from your setup loads</span></div>
+          <div class="tty-ctx session-only">
+            <span class="tty-who"><span id="who"></span>@<span class="pick" title="Where to run Claude (⌘O)"><span class="pick-text" id="host-text"></span><select id="host-select"></select></span></span>
+            <button class="tty-word tty-folder" id="folder-btn" title="Project folder (⌘F)"><span id="folder-label"></span></button>
+            <span class="tty-dim">(<span class="pick" title="Permission mode (⌘P)"><span class="pick-text" id="mode-text"></span><select id="mode-select">
+                <option value="">default mode</option>
+                <option value="manual">ask permissions</option>
+                <option value="acceptEdits">accept edits</option>
+                <option value="plan">plan mode</option>
+                <option value="auto">auto mode</option>
+                <option value="bypassPermissions">bypass permissions</option>
+              </select></span>, <span class="pick" title="Model (⌘L)"><span class="pick-text" id="model-text"></span><select id="model-select">
+                <option value="">default model</option>
+                <option value="fable">fable</option>
+                <option value="opus">opus</option>
+                <option value="sonnet">sonnet</option>
+                <option value="haiku">haiku</option>
+              </select></span><span class="hidden" id="agent-pick">, <span class="pick" title="Agent (⌘U)"><span class="pick-text" id="agent-text"></span><select id="agent-select"></select></span></span>)</span>
+            <label class="tty-word tty-dim hidden" id="keep-label"><input type="checkbox" id="keep-check" hidden /><span id="keep-mark">[ ]</span> keep running</label>
+          </div>
+          <div class="tty-prompt">
+            <span class="tty-accent">❯</span><span class="tty-cmd">claude</span>
+            <textarea id="prompt" rows="1" placeholder="describe a task…" title="Enter to start, Shift+Enter for a new line" spellcheck="false"></textarea>
+          </div>
+          <div id="prompt-msg" class="tty-down hidden"></div>
+          <div id="host-down" class="tty-down hidden"></div>
+          <button id="send-btn" class="hidden" aria-hidden="true"></button>
+        </div>
+      </section>
+      <section id="session" class="hidden">
+        <div id="terms" class="show"></div>
+        <div id="find" class="find hidden">
+          <input id="find-input" placeholder="Find" spellcheck="false" />
+          <span id="find-count" class="find-count"></span>
+          <button class="icon-btn" id="find-prev" title="Previous (⇧⌘G)">↑</button>
+          <button class="icon-btn" id="find-next" title="Next (⌘G)">↓</button>
+          <button class="icon-btn" id="find-close" title="Close (Esc)">✕</button>
+        </div>
+      </section>
+      <section id="cockpit" class="hidden"><canvas id="ck-dots" aria-hidden="true"></canvas></section>
+      <aside id="shellpane" class="side-panel hidden">
+        <div class="resizer" title="Drag to resize"></div>
+        <div class="changes-head shell-head"><div id="shell-tabs" class="shell-tabs"></div><button class="icon-btn" id="shell-add" title="New terminal in this session's folder (⌘T)">＋</button><button class="icon-btn" id="shell-close" title="Hide">✕</button></div>
+        <div id="shells"></div>
+      </aside>
+      <aside id="changes" class="side-panel hidden">
+        <div class="resizer" title="Drag to resize"></div>
+        <div class="changes-head"><span>Changes</span><span class="diff-count hidden" id="changes-count"></span><button class="icon-btn diff-nav hidden" id="changes-prev" title="Previous difference"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg></button><button class="icon-btn diff-nav hidden" id="changes-next" title="Next difference"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></button><button class="icon-btn" id="changes-refresh" title="Refresh">↻</button><button class="icon-btn" id="changes-close" title="Close">✕</button></div>
+        <pre id="diff"></pre>
+      </aside>
+      <aside id="filepane" class="side-panel hidden">
+        <div class="resizer" title="Drag to resize"></div>
+        <div class="changes-head"><span id="file-path"></span><button class="icon-btn hidden" id="file-md" title="Show the source"></button><span class="diff-count hidden" id="file-count"></span><button class="icon-btn diff-nav hidden" id="file-prev" title="Previous difference"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg></button><button class="icon-btn diff-nav hidden" id="file-next" title="Next difference"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></button><button class="icon-btn" id="file-up" title="Folder that holds it">↑</button><button class="icon-btn" id="file-refresh" title="Refresh">↻</button><button class="icon-btn" id="file-close" title="Close">✕</button></div>
+        <div id="fileview"></div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="menu" class="menu hidden"></div>
+  <datalist id="remote-folders"></datalist>
+
+  <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+  <script src="node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
+  <script src="node_modules/@xterm/addon-search/lib/addon-search.js"></script>
+  <script src="marked.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
