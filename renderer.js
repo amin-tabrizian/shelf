@@ -5793,6 +5793,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.403.0", items: [
+    "Chat view (Mac and phone): a reply taller than the chat shows from its start, so you read it down instead of scrolling up. ↓ goes to the end.",
+    "Phone: a session under Active or Pinned no longer shows again in its project folder (as on the Mac).",
+    "Phone: the page no longer stays black on first opening through a tunnel; it shows at once, and reloads itself if it can't connect.",
+  ] },
   { v: "1.402.0", items: [
     "Many fixes: chat questions show even when the terminal is scrolled up; phone sessions stay listed after a reconnect; Keep running stays off when turned off; hosts with chatty shell startup files or tmux in ~/.local/bin work.",
   ] },
@@ -6631,7 +6636,12 @@ function cvMake(id, t) {
   meta.title = "Claude's mode, model and effort: click to change";
   meta.onclick = (e) => { e.stopPropagation(); cvMetaMenu(t, meta); };
   bar.append(meta, ta, go);
-  root.append(list, filesRow, bar);
+  // ↓: to the end, while the chat is not at it (a long reply shows from its start, see cvReplyTop).
+  const down = el("button", "cv-down hidden", "↓");
+  down.type = "button";
+  down.title = "To the end";
+  down.onclick = () => { list.scrollTop = list.scrollHeight; };
+  root.append(list, filesRow, bar, down);
   t.el.querySelector(".term-body").append(root);
   const cv = t.cv = { root, list, col, ask, btw, working, steps, line, wdot, wtext, ta, go, goal,
     meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
@@ -6698,11 +6708,11 @@ function cvMake(id, t) {
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); window.api.termWrite(key(), "\x1b[Z"); } // its mode, as in the terminal
     else if (e.key === "c" && e.ctrlKey && !ta.value && (cv.scr.working || cv.scr.ask)) { e.preventDefault(); cvStop(t, key()); }
   });
-  list.addEventListener("scroll", () => { cv.atEnd = cvAtEnd(cv); cvOlder(key(), t); }, { passive: true });
+  list.addEventListener("scroll", () => { cv.atEnd = cvAtEnd(cv); cvDown(cv); cvOlder(key(), t); }, { passive: true });
   // The window or the pane made smaller (or larger): a chat at its end stays at its end (the Working line, Claude's
   // last words), not left where it was with them under the box.
   cv.atEnd = true;
-  new ResizeObserver(() => { if (cv.atEnd) list.scrollTop = list.scrollHeight; }).observe(list);
+  new ResizeObserver(() => { if (cv.atEnd) list.scrollTop = list.scrollHeight; cvDown(cv); }).observe(list);
   // A pasted image (a screenshot copied to the clipboard): saved to a file (copied to the host, for a session there)
   // and its path added to the box, as when an image is dropped on the session (Claude reads images from a path).
   ta.addEventListener("paste", async (e) => {
@@ -6936,6 +6946,24 @@ function cvInsert(t, text) {
   ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 const cvAtEnd = (cv) => cv.list.scrollHeight - cv.list.scrollTop - cv.list.clientHeight < 80;
+// The ↓ button: shown while the chat is not at its end, just above the box.
+function cvDown(cv) {
+  const b = cv.root.querySelector(".cv-down");
+  if (!b) return;
+  b.classList.toggle("hidden", cv.atEnd);
+  b.style.top = cv.list.offsetTop + cv.list.clientHeight - 44 + "px";
+}
+// Claude's reply to your last message, once it is taller than the chat: shown from its start (read down from there),
+// once per reply, instead of its end. (The key: your last message.) Returns true when it did.
+function cvReplyTop(st, list, items, node, follow) {
+  if (!node) return false;
+  const me = items.findLast((it) => it.who === "me"), k = me ? `${me.ts}|${me.t}` : "";
+  if (st.topOf === k || node.offsetHeight < list.clientHeight - 40) return false;
+  st.topOf = k;
+  if (!follow) return false;
+  list.scrollTop = node.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8;
+  return true;
+}
 // The conversation: asked for every 1.5 s (on a host every 3 s) while it shows, from where it was read to.
 function cvPoll(id, t) {
   const cv = t.cv;
@@ -7009,9 +7037,13 @@ function cvRender(t, toEnd) {
     if (it.who === "me") { const i = queue.indexOf(it.t); if (i >= 0) queue.splice(i, 1); } // (it went to Claude)
     if (it.who === "claude" && shown.length && shown[shown.length - 1].who === "claude") shown[shown.length - 1] = it; else shown.push(it);
   }
+  const lastShown = shown[shown.length - 1];
+  const replyItem = lastShown?.who === "claude" && cv.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
+  let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return cvEvent(it);
     const d = el("div", it.who === "me" ? "cv-msg me" : "cv-msg");
+    if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see cvMeText)
     if (it.who === "me") cvMeText(d, it.t);
     else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); }
@@ -7049,7 +7081,11 @@ function cvRender(t, toEnd) {
   cv.goal.replaceChildren(el("span", "cv-ev-mark", "◎"), el("span", "", g ? "Goal: " + g : ""));
   cv.goal.title = g ? "Claude goes on until this holds. To stop it early: /goal clear" : "";
   cvWorking(t);
-  if (end) cv.list.scrollTop = cv.list.scrollHeight;
+  // (first showing: at its end, as before; its last reply counts as read from there)
+  if (toEnd || !cv.loaded) cvReplyTop(cv, cv.list, cv.items, replyNode, false);
+  if (cvReplyTop(cv, cv.list, cv.items, replyNode, end)) cv.atEnd = false;
+  else if (end) cv.list.scrollTop = cv.list.scrollHeight;
+  cvDown(cv);
 }
 // A code block in a reply: Copy (at its top right, on hover) puts all of it on the clipboard.
 function cvCopyButtons(d) {

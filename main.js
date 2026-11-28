@@ -3223,9 +3223,16 @@ const phoneOrigin = () => { try { const u = new URL(phone.link); return u.protoc
 // The tunnel's link, or this Mac's own address (a browser here, to try the page: only Shelf serves that origin).
 const phoneOriginOk = (o) => !!o && (o === phoneOrigin() || o === `http://127.0.0.1:${phone.port}` || o === `http://localhost:${phone.port}`);
 // The page: phone.html beside the code; in an update, build-app.sh puts its text at the end of main.js (as the help).
-const phonePage = () => {
+const phonePageText = () => {
   if (typeof globalThis.SHELF_PHONE_PAGE === "string") return globalThis.SHELF_PHONE_PAGE;
   try { return fs.readFileSync(path.join(__dirname, "phone.html"), "utf8"); } catch { return "<!doctype html><p>Shelf: the phone page is missing.</p>"; }
+};
+// The terminal's styles in the page itself: a stylesheet fetched first keeps the page from showing until it comes,
+// and a tunnel can hold that request (a black page until reloaded). (Not read: the file, as before.)
+let xtermCss = null;
+const phonePage = () => {
+  if (xtermCss === null) try { xtermCss = fs.readFileSync(phoneLib("xterm", "css/xterm.css"), "utf8").replace(/<\//g, "<\\/"); } catch { xtermCss = ""; }
+  return phonePageText().replace("<!--XTERM_CSS-->", () => (xtermCss ? `<style>${xtermCss}</style>` : '<link rel="stylesheet" href="x/xterm.css">'));
 };
 const phoneLib = (m, f) => path.join(__dirname, "node_modules", "@xterm", m, f);
 const PHONE_FILES = {

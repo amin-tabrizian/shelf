@@ -8,7 +8,7 @@
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="Shelf">
-<link rel="stylesheet" href="x/xterm.css">
+<!--XTERM_CSS--><!-- (Shelf puts the terminal's styles here, in the page: a stylesheet to fetch first kept the page black when the tunnel held it) -->
 <style>
   /* The phone page of Shelf (Settings > Phone access; served by main.js): the session list, and one session's
      terminal with a key bar. */
@@ -113,7 +113,9 @@
   #session { position: relative; }
   #session.chatmode #term { position: absolute; left: 0; right: 0; top: 60px; bottom: 0; visibility: hidden; pointer-events: none; }
   #session.chatmode #keys, #session.chatmode #smaller, #session.chatmode #bigger { display: none; }
-  #session:not(.chatmode) #chat, #session:not(.chatmode) #chatbar { display: none; }
+  #session:not(.chatmode) #chat, #session:not(.chatmode) #chatbar, #session:not(.chatmode) #down { display: none; }
+  #down { position: absolute; right: 14px; z-index: 5; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #3a3a3a; background: #262626; color: #ddd; font-size: 17px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  #down.hidden { display: none; }
   #view { display: flex; align-items: center; justify-content: center; background: none; border: 0; color: #9a9a9a; }
   #chat { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 14px;
     font-size: var(--chat-font, 16px); line-height: 1.45; color: #cccccc; } /* (the Mac's Settings > Font size + 3; #cccccc: the text color of Settings > Colors, as in the terminal) */
@@ -240,6 +242,7 @@
   <header><button id="back" aria-label="Back">‹</button><span id="title" class="grow"></span><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Larger text">A+</button><button id="mic-session" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/></svg></button><button id="meta" class="hidden" aria-label="Mode, model and effort: touch to change"></button><button id="view"></button></header>
   <div id="term"></div>
   <div id="chat"></div>
+  <button type="button" id="down" class="hidden" aria-label="To the end">↓</button>
   <div id="btw" class="hidden"></div>
   <div id="ask" class="hidden"></div>
   <div id="msheet" class="hidden"><div id="msheet-box"></div></div>
@@ -251,12 +254,22 @@
   <div id="keys"></div>
   <input type="file" id="photo" accept="image/*" multiple hidden>
 </div>
-<script src="x/xterm.js"></script>
-<script src="x/fit.js"></script>
-<script src="x/unicode11.js"></script>
+<!-- (async: the list shows while they load; a session waits for them, see startOpen) -->
+<script src="x/xterm.js" async></script>
+<script src="x/fit.js" async></script>
+<script src="x/unicode11.js" async></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+// Not connected 10 s after it opened (a request the tunnel held): loaded again, once a minute at most.
+setTimeout(() => {
+  if (typeof info !== "undefined" && info) return;
+  let last = 0;
+  try { last = Number(sessionStorage.getItem("reloadedAt")) || 0; } catch {}
+  if (Date.now() - last < 60000) return;
+  try { sessionStorage.setItem("reloadedAt", String(Date.now())); } catch {}
+  location.reload();
+}, 10000);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem("shelf." + k); localStorage.setItem("shelf." + k, v); } catch {} return null; };
 
@@ -586,11 +599,12 @@ function showList(m) {
     box.scrollTop = top;
     return;
   }
+  // As the sidebar: one in Active or Pinned is not repeated in its folder (the folder stays, for its ＋).
   const folders = new Map();
   for (const r of [...m.sessions].sort((a, b) => b.mtime - a.mtime)) {
     const k = r.cwd || "/";
     if (!folders.has(k)) folders.set(k, []);
-    folders.get(k).push(r);
+    if (!active.includes(r) && !pinned.includes(r)) folders.get(k).push(r);
   }
   if (folders.size) out.push(el("div", "group", "Projects"));
   for (const [cwd, rs] of folders) {
@@ -656,7 +670,13 @@ function dictationFilter(term) {
     return "\x7f".repeat(a.length - p) + b.slice(p).join("");
   };
 }
-function startOpen(fresh = false) { // fresh: a new one (＋ New): Shelf starts it, no "open"
+function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Shelf starts it, no "open"
+  // The terminal's scripts not loaded yet (they load after the page shows): this one once they are.
+  if (typeof Terminal === "undefined" || typeof FitAddon === "undefined" || typeof Unicode11Addon === "undefined") {
+    const want = cur;
+    if (tries > 100) return note("The terminal did not load. Reload the page.", true);
+    return setTimeout(() => { if (cur === want) startOpen(fresh, tries + 1); }, 200);
+  }
   reopen = false; // (opened now: not again when the list comes)
   showView("session");
   $("title").textContent = cur.title;
@@ -858,7 +878,25 @@ $("chat").addEventListener("scroll", moreOlder, { passive: true });
 // jittered against the bounce at the end).
 $("chat").addEventListener("touchstart", () => { chatTouch = true; }, { passive: true });
 for (const ev of ["touchend", "touchcancel"]) $("chat").addEventListener(ev, () => { chatTouch = false; chatTouchEnd = Date.now(); }, { passive: true });
-$("chat").addEventListener("scroll", () => { const c = $("chat"); chatAtEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 80; }, { passive: true });
+$("chat").addEventListener("scroll", () => { const c = $("chat"); chatAtEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 80; showDown(); }, { passive: true });
+// ↓: to the end, while the chat is not at it (a long reply shows from its start, see replyTop).
+function showDown() {
+  const c = $("chat"), b = $("down");
+  b.classList.toggle("hidden", chatAtEnd);
+  b.style.top = c.offsetTop + c.clientHeight - 48 + "px";
+}
+$("down").onclick = () => { const c = $("chat"); c.scrollTop = c.scrollHeight; };
+// Claude's reply to your last message, once it is taller than the chat: shown from its start (read down from there),
+// once per reply, instead of its end. (The key: your last message.) Returns true when it did. (As cvReplyTop on the Mac.)
+function replyTop(box, node, follow) {
+  if (!node) return false;
+  const me = chat.items.findLast((it) => it.who === "me"), k = me ? `${me.ts}|${me.t}` : "";
+  if (chat.topOf === k || node.offsetHeight < box.clientHeight - 40) return false;
+  chat.topOf = k;
+  if (!follow) return false;
+  box.scrollTop = node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 8;
+  return true;
+}
 // Touching the box (the keyboard comes up): the last message in view, once the page has its new height.
 $("say").addEventListener("focus", () => { if (chatAtEnd) for (const ms of [100, 350, 700]) setTimeout(() => { const c = $("chat"); c.scrollTop = c.scrollHeight; }, ms); });
 setInterval(() => { if (chat.olderBusy && Date.now() - chat.olderBusy > 20000) chat.olderBusy = 0; }, 5000);
@@ -957,9 +995,13 @@ function renderChat(toEnd) {
     if (it.who === "me") { const i = queue.indexOf(it.t); if (i >= 0) queue.splice(i, 1); } // (it went to Claude)
     if (it.who === "claude" && shown.length && shown[shown.length - 1].who === "claude") shown[shown.length - 1] = it; else shown.push(it);
   }
+  const lastShown = shown[shown.length - 1];
+  const replyItem = lastShown?.who === "claude" && chat.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
+  let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return evNode(it);
     const d = el("div", it.who === "me" ? "msg me" : "msg");
+    if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see meText)
     if (it.who === "me") meText(d, it.t);
     else { d.innerHTML = md(it.t); copyButtons(d); }
@@ -1005,7 +1047,11 @@ function renderChat(toEnd) {
   $("meta").textContent = "⋯"; // (what is chosen: in its menu)
   $("goal").replaceChildren(el("span", "ev-mark", "◎"), el("span", "", g ? "Goal: " + g : ""));
   showWorking();
-  if (atEnd && (toEnd || !chatHeld())) box.scrollTop = box.scrollHeight;
+  // (first showing: at its end, as before; its last reply counts as read from there)
+  if (toEnd || !chat.loaded) replyTop(box, replyNode, false);
+  if (replyTop(box, replyNode, atEnd && !toEnd && !chatHeld())) chatAtEnd = false;
+  else if (atEnd && (toEnd || !chatHeld())) box.scrollTop = box.scrollHeight;
+  showDown();
 }
 // "Working · <its current step>" while Claude works (green), "Working in the background…" (grey) while only background
 // work runs. Touch it: the steps of this turn (since your last message) show above it, until its reply.
