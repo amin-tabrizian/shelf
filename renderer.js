@@ -5793,6 +5793,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.404.0", items: [
+    "Phone: the ＋ beside each project folder is smaller.",
+  ] },
   { v: "1.403.0", items: [
     "Chat view (Mac and phone): a reply taller than the chat shows from its start, so you read it down instead of scrolling up. ↓ goes to the end.",
     "Phone: a session under Active or Pinned no longer shows again in its project folder (as on the Mac).",
