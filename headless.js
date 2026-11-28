@@ -151,6 +151,8 @@ const app = emitter({
     if (quitting || UPDATING) return;
     quitting = true;
     for (const ev of ["before-quit", "will-quit", "quit"]) try { app.emit(ev, { preventDefault() {} }); } catch (e) { console.error(e); }
+    // (A stop asked for in its first seconds: it started fine, so .trying goes, else the next start sets it aside.)
+    try { fs.rmSync(TRYING, { force: true }); } catch {}
     setTimeout(() => { if (again) startAgain(); process.exit(0); }, 300); // (time for the stop signals to go out)
   },
   exit: (code = 0) => process.exit(code),

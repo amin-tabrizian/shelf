@@ -155,7 +155,7 @@ async function openChat(prompt = "") {
   const id = host ? `${host}::${sid}` : sid;
   const cwd = info.dir + "/" + sid;
   // Without a key or a provider found, it is tried: a provider can be set where Shelf cannot see it (a launcher).
-  chatTrial = info.bare ? null : { id, host, at: Date.now() };
+  if (!info.bare) chatTrials.set(id, { id, host, at: Date.now() }); // (one each: a second chat started meanwhile is tried apart)
   pending.push({ id, cwd, title: prompt ? prompt.split(/\s+/).join(" ") : "New chat", mtime: Date.now(), pinned: false, archived: false, chat: true,
     ...(host ? { host, sid, label: hostLabel(host) } : {}) });
   const args = chatArgs(["--session-id", sid], info);
@@ -182,9 +182,10 @@ async function resume(id) {
 }
 // A tried chat that could not sign in: deleted at once, and the user told why.
 const CHAT_NO_LOGIN = /Not logged in|Please run \/login|Select login method|Invalid API key|Could not resolve authentication/;
-let chatTrial = null; // { id, host, at } while a chat started without a key or provider found is on trial
+const chatTrials = new Map(); // chat id -> { id, host, at } while a chat started without a key or provider found is on trial
 function chatOutput(id) {
-  if (!chatTrial || chatTrial.id !== id || chatTrial.failed) return;
+  const chatTrial = chatTrials.get(id);
+  if (!chatTrial || chatTrial.failed) return;
   // The screen's text: Claude moves the cursor instead of writing spaces, so its output has no "Not logged in".
   const b = terms.get(id)?.term.buffer.active;
   let screen = "";
@@ -194,14 +195,14 @@ function chatOutput(id) {
     window.api.termKill(id);
   } else if (Date.now() - chatTrial.at > 20000) { // signed in: it works on this machine
     window.api.quickTried(chatTrial.host, panel.id, true);
-    chatTrial = null;
+    chatTrials.delete(id);
   }
 }
 // The terminal of a chat on trial ended: if it could not sign in, nothing of it is kept.
 function chatTrialEnded(id) {
-  const t = terms.get(id), failed = chatTrial.failed;
+  const t = terms.get(id), failed = chatTrials.get(id).failed;
   window.api.quickTried(t.host || "", panel.id, !failed);
-  chatTrial = null;
+  chatTrials.delete(id);
   if (!failed) return false;
   const s = findSession(id) || { id, host: t.host, sid: id.split("::").pop(), cwd: t.cwd, chat: true, title: "" };
   removeSession(s);
@@ -347,6 +348,8 @@ function reorderable(r, group) {
 
 function renderList() {
   if (dragRow) { dragRow.dirty = true; return; } // redrawn when the drag ends (it would drop the dragged row)
+  // A row being renamed: not now (its box would go, and its blur save what is typed so far); the rename redraws it.
+  if ($("list").querySelector("input")) return;
   renderListHere();
   const q = $("search").value.trim().toLowerCase();
   if (q) searchOtherHosts($("list"), q);
@@ -404,7 +407,7 @@ function searchOtherHosts(list, q) {
         lastActive.set(c, s.id); // what the connection opens with
         lastSplit.delete(c);
         clearSearch();
-        selectConn(c);
+        if (c !== conn) return selectConn(c); // (it opens it: not twice, a Cancel asked again)
         if (activeId !== s.id) openSession(s.id);
       };
       list.append(r);
@@ -761,7 +764,9 @@ async function sessionItems(s, rowEl) {
     const items = all.filter((x, i) => x !== "-" || (i > 0 && all[i - 1] !== "-"));
     while (items[items.length - 1] === "-") items.pop();
     const edit = { label: "Edit instructions…", key: "instructions", run: () => editBotMd(s) };
-    return [items[0], edit, ...items.slice(1).map((x) => (x.key === "delete" ? { ...x, run: () => deleteSession(s) } : x)), "-",
+    // (Rename and Delete on the bot itself, not the copy above: Rename checks that no other bot has the name.)
+    const own = (x) => (x.key === "delete" ? { ...x, run: () => deleteSession(s) } : x.key === "rename" ? { ...x, run: () => (rowEl ? renameInRow(s, rowEl) : renameInHeader()) } : x);
+    return [own(items[0]), edit, ...items.slice(1).map(own), "-",
       { info: "Bot: its own folder and memory" + (s.host ? " · " + s.host : "") }];
   }
   const stop = kept
@@ -948,6 +953,8 @@ async function movingTo(s, label, copy) {
 
 // Copy a session from its host to this Mac and open it here. Same rule: only the conversation moves.
 async function continueHere(s, stay = false) {
+  // (Refused before anything is stopped there: main copies nothing into a workspace with no sessions on this Mac.)
+  if (!panel.local) { alert("This workspace has no sessions on this Mac (see Settings)."); return; }
   const info = live[s.id];
   if (info && !info.kept && !terms.get(s.id)?.alive) {
     if (!confirm(`"${s.title}" is running on ${s.label} in another window. Copy it to this Mac anyway? The two copies will differ.`)) return;
@@ -1022,7 +1029,8 @@ function flushRename(id) {
 // True when the prompt line of Claude in this terminal holds no typed text (dim hint text is ignored).
 function promptEmpty(term) {
   const buf = term.buffer.active;
-  for (let y = buf.viewportY + term.rows - 1; y >= buf.viewportY; y--) {
+  // (Its last lines, baseY on, as dialogShown reads them: not where the view is scrolled to.)
+  for (let y = buf.baseY + term.rows - 1; y >= buf.baseY; y--) {
     const line = buf.getLine(y);
     if (!line || !line.translateToString(true).trimStart().startsWith("❯")) continue;
     const start = line.translateToString(false).indexOf("❯") + 1;
@@ -1567,7 +1575,7 @@ function makeTerm(id, cwd, hostName) {
   term.onWriteParsed(() => {
     scheduleCheck(id);
     scheduleGapCheck(id);
-    if (chatTrial?.id === id) chatOutput(id); // once the output is on the screen it reads
+    if (chatTrials.has(id)) chatOutput(id); // once the output is on the screen it reads
   });
   const dictated = dictationFilter(term);
   term.onData((d) => {
@@ -1929,6 +1937,10 @@ async function followClear(oldId, newId) {
     for (const [k, v] of lastActive) if (v === oldId) lastActive.set(k, newId);
     for (const v of lastInViews.values()) for (const k in v) if (v[k] === oldId) v[k] = newId;
     if (homeSplit?.focus === oldId) homeSplit.focus = newId;
+    // Its own choices go with it: chat or terminal (else a chat picked by hand stays on screen, read no more), and
+    // hidden from the Cockpit.
+    if (cvPick?.[oldId]) { cvPick[newId] = cvPick[oldId]; delete cvPick[oldId]; try { localStorage.setItem("chatViewPick", JSON.stringify(cvPick)); } catch {} }
+    if (ckHidden.has(oldId)) { ckHidden.delete(oldId); setCkHidden(newId, true); }
     await refresh();
   } finally {
     clearing.delete(oldId);
@@ -2006,7 +2018,7 @@ window.api.onTermExit((id, code) => {
   const t = terms.get(id);
   if (!t) return;
   t.alive = false; // (before chatTrialEnded: its removeSession waits while it is alive)
-  if (chatTrial?.id === id && chatTrialEnded(id)) return;
+  if (chatTrials.has(id) && chatTrialEnded(id)) return;
   t.el.classList.add("fs-known"); // ended before the check (see fsScrollbar): its scroll bar as it was
   // Decide now where it goes: a kept one runs on (it stays in Active); else it ended, and its Claude may still
   // show as running for a moment while it exits (it would go back to Active once and then leave it again).
@@ -2275,20 +2287,22 @@ function openSessionHere(id, side = false) {
   const s = findSession(id);
   if (!s) return;
   // Leaving the new-session screen: the split comes back (#session is still hidden: room is checked without it).
-  const restored = !activeId && homeSplit ? !!restoreHomeSplit() : false;
+  const back = !activeId && homeSplit ? restoreHomeSplit() : null, restored = !!back;
+  // Not opened after all (a Cancel below): the new-session screen stays as it was, its split not brought back.
+  const undo = () => { if (back) { homeSplit = back; activeId = null; setLayout(null); } };
   const room = restored ? id !== activeId && !split.includes(id) && Math.max(split.length, 1) < MAX_SPLIT : canSplit(id);
   if (side && !room) {
-    if (!split.includes(id) && id !== activeId && split.length >= MAX_SPLIT) { alert(`Shelf shows up to ${MAX_SPLIT} sessions at once. Remove one first.`); return; }
+    if (!split.includes(id) && id !== activeId && split.length >= MAX_SPLIT) { undo(); alert(`Shelf shows up to ${MAX_SPLIT} sessions at once. Remove one first.`); return; }
     side = false;
   }
   // In Shelf's tmux, kept or open in another Shelf (joinable): opening it here attaches to the same Claude. Running
   // anywhere else, such as a Terminal window: opening it here starts a second Claude on the same conversation.
   const here = terms.get(id)?.alive;
   if (live[id]?.joinable && !here && !confirm(`"${s.title}" is open in Shelf ${s.host ? "on another Mac" : "on another Mac or window"}.\n\n` +
-      "Opening it here joins the same Claude: both show it, and what you type in either goes to it. Open it?")) return;
+      "Opening it here joins the same Claude: both show it, and what you type in either goes to it. Open it?")) return undo();
   const elsewhere = live[id] && !live[id].kept && !live[id].joinable && !here;
   if (elsewhere && !confirm(`"${s.title}" is already running in another window (process ${live[id].pid}).\n\n` +
-      "Opening it here starts a second copy of the same conversation. Open it anyway?")) return;
+      "Opening it here starts a second copy of the same conversation. Open it anyway?")) return undo();
   if (extStatus.get(id) === "done") extStatus.set(id, "idle");
   if (ckHold.get(id) === "done") ckHold.set(id, "idle"); // seen while the Cockpit asks it: not blue again after
   if (live[id]?.lastReply) markSeen(id, live[id].lastReply); // opening it is seeing its replies
@@ -2816,6 +2830,15 @@ async function newBot() {
     ...(host ? { host, sid, label: hostLabel(host) } : {}) });
   $("prompt").value = "";
   fitPrompt();
+  // Made on another connection than the sidebar's: the sidebar goes to it, as for a new session (see startNew).
+  if ((host || "") !== conn) {
+    if (activeId) lastActive.set(conn, activeId);
+    lastSplit.set(conn, layout ? JSON.parse(JSON.stringify(layout)) : homeSplit?.layout || null);
+    homeSplit = null;
+    setLayout(null);
+    conn = host || "";
+    localStorage.setItem(connKey(), conn);
+  }
   if (split.length) { const f = findLeaf(activeId); if (f) { f.node.id = id; setLayout(layout); } else setLayout(null); }
   homeSplit = null; // the new-session page is left: its split does not come back later
   activeId = id;
@@ -3201,10 +3224,10 @@ function hang(cell, text) {
 // a change further back deletes back to where they differ and types the rest, the same text again sends nothing. A
 // piece with little in common is a new phrase, sent whole. A key, a paste or 15 s without dictation starts over.
 function dictationFilter(term) {
-  let prev = null, prevAt = 0, keyAt = -Infinity;
+  let prev = null, prevAt = 0, keyAt = -Infinity, imeKeys = 0;
   const ta = term.textarea;
   if (ta) {
-    ta.addEventListener("keydown", (e) => { keyAt = performance.now(); if (e.keyCode !== 229) prev = null; }, true); // (229: an input method at work)
+    ta.addEventListener("keydown", (e) => { keyAt = performance.now(); if (e.keyCode !== 229) prev = null; else imeKeys++; }, true); // (229: an input method at work)
     ta.addEventListener("paste", () => { prev = null; }, true);
   }
   return (d) => {
@@ -3212,7 +3235,11 @@ function dictationFilter(term) {
     // (Not tied to the input event: a phone's dictation can come another way. Control keys, escape sequences and
     // pastes, which come in brackets, are never dictation; nor is one character just after a key, a typed one. One
     // without a key is: dictation can start with one letter, "l", then "let's".)
-    if (/[\x00-\x1f\x7f]/.test(d) || (d.length < 2 && now - keyAt < 150)) { prev = null; return d; }
+    // Nor is text that an input method made of keys typed (Chinese, Japanese: "nimen", then a space, gives "你们"): two
+    // keys or more for it (dictation gives at most one a piece). Else "你好" then "你们" would read as a correction.
+    const typed = imeKeys >= 2;
+    imeKeys = 0;
+    if (/[\x00-\x1f\x7f]/.test(d) || (d.length < 2 && now - keyAt < 150) || typed) { prev = null; return d; }
     const a = prev && now - prevAt < 15000 ? Array.from(prev) : null, b = Array.from(d);
     prev = d; prevAt = now;
     if (!a) return d;
@@ -3642,7 +3669,8 @@ function shellContext() {
 
 function newShell(s) {
   const host = s.host || "";
-  const key = `shell:${panel.id}:${host}#${++shellCount}`;
+  // (The window's number in it too: each window counts from 1, and main's terminals are one list for all windows.)
+  const key = `shell:${panel.id}:${host}#${panel.win > 1 ? panel.win + "." : ""}${++shellCount}`;
   const el = document.createElement("div");
   el.className = "shell";
   $("shells").append(el);
@@ -3922,7 +3950,7 @@ function renderConns() {
     const label = (h) => (h === conn ? "✓ " : "\u2003") + (h ? hostLabel(h) : "This Mac") +
       (h && remote.get(h)?.error ? "  (not connected)" : "");
     openUp(btn, [
-      ...conns().map((h) => ({ label: label(h), dot: down(h) ? "off" : needs(h), run: () => selectConn(h) })),
+      ...conns().map((h) => ({ label: label(h), dot: down(h) ? "off" : needs(h), run: () => h !== conn && selectConn(h) })), // (the one shown: as it is; selectConn would drop the split on screen, not drawn again)
       ...(conn ? ["-", { label: "Reconnect now", run: () => pollRemote() }] : []), // hosts are set in Settings
     ]);
     $("menu").dataset.for = "conn";
@@ -3975,6 +4003,9 @@ window.api.onMenu((action) => {
   if (action === "changes") toggleChanges();
   if (action === "shell") $("shellpane").classList.contains("hidden") ? toggleShell() : $("shell-add").click(); // open: a new tab
   if (action === "find") {
+    // The chat view: not Claude's find, typed into the terminal hidden under it (its next message would go into that).
+    const cvT = activeId && terms.get(activeId);
+    if ($("home").classList.contains("hidden") && cvT?.cv && cvOn(activeId) && !cvT.el.classList.contains("cv-raw")) return;
     if ($("home").classList.contains("hidden")) claudeFind("find").then((ok) => ok || openFind());
     else if (homeKind === "session") $("folder-btn").click(); // the new-session page: choose the folder
   }
@@ -4264,7 +4295,18 @@ const ckViaPane = (id) => { const info = live[id]; return !!(info?.pid && (info.
 const ckPane = (id, s) => { const info = live[id]; return info?.was ? (s.host ? `${s.host}::${info.was}` : info.was) : id; }; // after /clear: the first one's tmux
 // Text to type, in pieces of at most 500 characters (whole characters), as paneType in main.js does.
 const typePieces = (text, n = 500) => { const c = Array.from(text), out = []; for (let i = 0; i < c.length; i += n) out.push(c.slice(i, i + n).join("")); return out; };
+// One text at a time into a session (the Cockpit's question and a message from ⌘-drag, say): two that both find
+// Claude's prompt empty before either one's text shows there would mix into one line.
+const ckTyping = new Map(); // session id -> { at } while a text is typed into it
 async function ckSend(id, s, text = CK_ASK) {
+  const busy = ckTyping.get(id);
+  if (busy && Date.now() - busy.at < 20000) return "busy";
+  const mine = { at: Date.now() };
+  ckTyping.set(id, mine);
+  try { return await ckSendNow(id, s, text); }
+  finally { setTimeout(() => { if (ckTyping.get(id) === mine) ckTyping.delete(id); }, 1000); } // (time for its echo: the next one sees the prompt as it is)
+}
+async function ckSendNow(id, s, text) {
   const t = terms.get(id);
   if (t?.alive && !ckViaPane(id)) {
     if (dialogShown(t.term) || !promptEmpty(t.term)) return "busy";
@@ -4289,7 +4331,7 @@ async function ckScreen(id, s) {
   const t = terms.get(id);
   if (t?.alive && !ckViaPane(id)) {
     const b = t.term.buffer.active, out = [];
-    for (let y = b.viewportY; y < b.viewportY + t.term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || "");
+    for (let y = b.baseY; y < b.baseY + t.term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); // (the screen: not where it is scrolled to)
     return out.join("\n");
   }
   return window.api.paneText(ckPane(id, s), s.host || "").catch(() => "");
@@ -4647,7 +4689,7 @@ function renderCockpit() {
 function ckOpen(id) {
   const s = findSession(id), c = s?.host || "";
   if (!s) return;
-  if (c !== conn) { lastActive.set(c, id); lastSplit.delete(c); selectConn(c); }
+  if (c !== conn) { lastActive.set(c, id); lastSplit.delete(c); return selectConn(c); } // (it opens it, in its view: not twice, a Cancel asked again)
   if (viewOf(s) !== viewMode) setView(viewOf(s), false); // the sidebar in its view: a bot's in Bots, a chat's in Chats
   if (activeId !== id) openSession(id);
 }
@@ -5386,6 +5428,14 @@ function ckDragMove(ev) {
 const ckMoveTarget = (n) => !n.host && n.info ? [...ckG.nodes.values()].find((m) => m.host && m.id !== "host:" + (n.info.s.host || "") && Math.hypot(m.x - n.x, m.y - n.y) <= m.r + 6) : null;
 // The sidebar shows another connection, the Cockpit staying on screen (selectConn would open one of its sessions).
 function ckShowConn(c) {
+  // The split saved when the Cockpit opened belongs to the connection left (as in selectConn): kept for it, not
+  // brought back on this one with its sessions.
+  if (c !== conn) {
+    lastSplit.set(conn, homeSplit?.layout || null);
+    const b = ckBack && findSession(ckBack);
+    if (b && (b.host || "") === conn) lastActive.set(conn, ckBack);
+    homeSplit = null;
+  }
   conn = c;
   try { localStorage.setItem(connKey(), c); } catch {}
   setFolder(startFolder(c) || (c ? null : newFolder), c); // (new sessions and terminals: on it too, as selectConn does)
@@ -5743,6 +5793,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.402.0", items: [
+    "Many fixes: chat questions show even when the terminal is scrolled up; phone sessions stay listed after a reconnect; Keep running stays off when turned off; hosts with chatty shell startup files or tmux in ~/.local/bin work.",
+  ] },
   { v: "1.401.0", items: [
     "Chat view (Mac and phone): a permission question (\"Do you want to proceed?\") shows what it is about: the tool, its description, the command or file, and a hook's note.",
     "Chat view (Mac and phone): /model or /effort for this session only says so (\"this session only\"), not Claude's \"saved as your default\".",
@@ -6581,7 +6634,7 @@ function cvMake(id, t) {
   root.append(list, filesRow, bar);
   t.el.querySelector(".term-body").append(root);
   const cv = t.cv = { root, list, col, ask, btw, working, steps, line, wdot, wtext, ta, go, goal,
-    meta, filesRow, files: [], unqueued: new Set(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
+    meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
   const key = () => [...terms].find(([, x]) => x === t)?.[0]; // (its id now: /clear gives it a new one)
   // (a scroll bar only at its tallest: at a laptop's scale one line can be a fraction of a pixel too tall, as in fitPrompt)
   // (and its border on top: the box's height takes it in, so the text alone was 2 px too tall for it)
@@ -6723,7 +6776,7 @@ function cvStop(t, id) {
 async function cvSend(id, t, text) {
   t.cv.stopAt = t.cv.stopTake = 0; // (a message: no longer "Interrupted"; and Claude's prompt is not taken back into the box: it is this message)
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const screen = () => { const b = t.term.buffer.active, out = []; for (let y = b.viewportY; y < b.viewportY + t.term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
+  const screen = () => { const b = t.term.buffer.active, out = []; for (let y = b.baseY; y < b.baseY + t.term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
   if (screen().filter((l) => l.trim()).slice(-3).some((l) => /Esc to close/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   await pause(900);
@@ -6863,7 +6916,7 @@ const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").
 async function cvEditQueue(t, texts) {
   const id = cvKey(t);
   if (!id || !texts.length) return;
-  for (const q of texts) t.cv.unqueued.add(q); // (no longer shown as queued; the transcript says so a little later)
+  for (const q of texts) t.cv.unqueued.set(q, Date.now()); // (no longer shown as queued; the transcript says so a little later)
   cvRender(t);
   window.api.termWrite(id, "\x1b[A");
   await new Promise((r) => setTimeout(r, 700));
@@ -6900,7 +6953,8 @@ function cvPoll(id, t) {
     cv.loaded = true;
     if (!m.items.length && !first && !m.reset) return;
     cv.items.push(...m.items);
-    if (cv.items.length > 4000) cv.items = cv.items.slice(-4000);
+    // (At most 50000, and then no earlier ones loaded: they would come in above the ones dropped, with a gap.)
+    if (cv.items.length > 50000) { cv.items = cv.items.slice(-50000); cv.start = 0; }
     for (const it of m.items) if (it.who === "me" || it.who === "queued") cvArrived(cv.pending, it);
     cvRender(t, first);
     if (first) cvOlder(id, t);
@@ -6963,7 +7017,8 @@ function cvRender(t, toEnd) {
     else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); }
     return d;
   });
-  const waiting = queue.filter((q) => !cv.unqueued.has(q));
+  // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
+  const waiting = queue.filter((q) => !(Date.now() - (cv.unqueued.get(q) || 0) < 15000));
   for (const q of waiting) {
     const d = el("div", "cv-msg me queued", q), acts = el("div", "cv-q-acts");
     const btn = (label, title, run) => { const b = el("button", "", label); b.type = "button"; b.title = title; b.onclick = run; return b; };
@@ -7046,8 +7101,10 @@ function cvMd(text, linkAttrs = "") {
   const fmt = (x) => esc(x).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
     .replace(/~~([^~\n]+)~~/g, "<s>$1</s>")
     .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>")
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, `<a href="$2"${linkAttrs}>$1</a>`)
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, `$1<a href="$2"${linkAttrs}>$2</a>`);
+    // Links, and bare web addresses, in one pass: a second one would find an address again inside the first one's
+    // <a href="…"> (a link to "https://a/(https://b…") and break out of its href.
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(^|[\s(])(https?:\/\/[^\s<)]+)/g,
+      (_m, t, u, pre, bare) => (u ? `<a href="${u}"${linkAttrs}>${t}</a>` : `${pre}<a href="${bare}"${linkAttrs}>${bare}</a>`));
   const inline = (x) => x.split(/(`[^`\n]+`)/).map((s, k) => (k % 2 ? `<code>${esc(s.slice(1, -1))}</code>` : fmt(s))).join(""); // (code spans as they are)
   const out = [];
   text.split(/^[ \t]*```[^\n]*\n?/m).forEach((part, k) => {
@@ -7056,7 +7113,7 @@ function cvMd(text, linkAttrs = "") {
     for (let i = 0; i < lines.length; ) {
       const l = lines[i];
       if (!l.trim()) { i++; continue; }
-      const h = /^(#{1,6})\s+(.+)$/.exec(l);
+      const h = /^(#{1,6})\s+(.+?)\s*$/.exec(l); // (\s*: a line that ends in "\r" too)
       if (h) { out.push(`<div class="h">${inline(h[2])}</div>`); i++; continue; }
       if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
       if (/^\s*>/.test(l)) { // a quote: its lines, the > taken off
@@ -7096,6 +7153,7 @@ function cvMd(text, linkAttrs = "") {
       // A paragraph: its lines, up to an empty line or another block; its line breaks kept.
       const para = [];
       for (; i < lines.length && lines[i].trim() && !/^(#{1,6})\s/.test(lines[i]) && !item.test(lines[i]) && !/^\s*\|.*\|\s*$/.test(lines[i]) && !/^\s*>/.test(lines[i]); i++) para.push(inline(lines[i]));
+      if (!para.length) para.push(inline(lines[i++])); // (a line no block took, such as "# " alone: else this loop never ends)
       out.push(`<p>${para.join("<br>")}</p>`);
     }
   });
@@ -7153,7 +7211,7 @@ function askDetail(lines, qi, q) {
 // cancel"): its question and numbered choices, as buttons; a choice is its number, typed.
 function cvScreenNow(term) {
   const b = term.buffer.active, lines = [];
-  for (let y = b.viewportY; y < b.viewportY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
+  for (let y = b.baseY; y < b.baseY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || ""); // (the screen: not where it is scrolled to)
   // Only Claude's last lines say how it is (its footer, a question's keys line): the conversation above can have the
   // same words in it (this one did: Esc went before a message, and stopped Claude).
   const last = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-4);
@@ -7248,7 +7306,7 @@ function cvScreen(t) {
 // it is closed here (Esc) once its answer is written (the same for 2 s), or after 30 s.
 function cvBtw(t, id) {
   const cv = t.cv, b = t.term.buffer.active, lines = [];
-  for (let y = b.viewportY; y < b.viewportY + t.term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
+  for (let y = b.baseY; y < b.baseY + t.term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
   const screen = lines.join("\n"), text = ckBtw(screen), now = Date.now();
   const ours = text !== null && ckOurs(screen);
   const card = text !== null && !ours;
@@ -7541,7 +7599,7 @@ async function voxAsk(what, arg) {
     if (!findSession(id)) return false;
     // One that runs in another window, another Shelf or a terminal: opening it asks you first, in a box. Not by voice.
     if (!here() && (running.has(id) || (live[id] && (live[id].joinable || !live[id].kept)))) return false;
-    openSession(id);
+    ckOpen(id); // (as a click on its card: on another connection, the sidebar switches to it first)
     for (let i = 0; i < 50 && !(activeId === id && here()); i++) await new Promise((r) => setTimeout(r, 200));
     return activeId === id && here();
   }

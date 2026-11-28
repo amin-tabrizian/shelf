@@ -279,7 +279,7 @@ def moved_ids():
                 sid, _, cwd = line.rstrip("\n").partition("\t")
                 if sid:
                     out[sid] = cwd
-    except OSError:
+    except (OSError, ValueError):  # (ValueError: a folder name that is not ASCII, in Python 3.6 with no UTF-8 locale)
         pass
     return out
 
@@ -335,7 +335,10 @@ def session_folder(project_dir, candidates):
 _dirs = {}
 def is_dir(d):  # once per folder per listing
     if d not in _dirs:
-        _dirs[d] = os.path.isdir(d)
+        try:
+            _dirs[d] = os.path.isdir(d)
+        except ValueError:  # a name that is not ASCII, in Python 3.6 with no UTF-8 locale: as bytes
+            _dirs[d] = os.path.isdir(d.encode("utf-8", "surrogateescape"))
     return _dirs[d]
 
 
@@ -661,14 +664,19 @@ def live_sessions():
     for n in ls(LIVE):
         if not n.endswith(".json"):
             continue
+        # (Read, then the process looked for, apart: a file that cannot be read is skipped, not taken for one whose
+        # process belongs to another user. As bytes, decoded as UTF-8: Python 3.6 reads text as ASCII with no UTF-8 locale.)
         try:
-            with open(os.path.join(LIVE, n)) as f:
-                d = json.load(f)
+            with open(os.path.join(LIVE, n), "rb") as f:
+                d = json.loads(f.read().decode("utf-8"))
             pid = int(d["pid"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        try:
             os.kill(pid, 0)
         except PermissionError:
             pass  # the process exists but belongs to another user
-        except (OSError, ValueError, KeyError, TypeError):
+        except OSError:
             continue
         if d.get("sessionId"):
             try:
@@ -806,7 +814,9 @@ def tmux_path():
 
 
 def has_tmux():
-    return any(os.access(os.path.join(d, "tmux"), os.X_OK) for d in os.environ.get("PATH", "").split(os.pathsep) if d)
+    # (The tmux REMOTE_PATH found, which can be in ~/.local/bin or ~/bin, not on the PATH of an ssh command.)
+    t = tmux_path()
+    return bool(t) and os.access(t, os.X_OK)
 
 
 LIVE_NOW, KEPT_NOW = live_sessions(), kept_sessions()

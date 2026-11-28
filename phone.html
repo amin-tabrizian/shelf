@@ -377,7 +377,7 @@ function onMessage(m) {
     askList();
   } else if (m.t === "list") {
     if (m.panel !== sel.panel || m.host !== sel.host) return;
-    if (reopen) { reopen = false; if (!m.error && m.sessions.some((r) => r.id === cur.id)) startOpen(); else ended(); }
+    if (reopen) { reopen = false; if (cur && !m.error && m.sessions.some((r) => r.id === cur.id)) startOpen(); else ended(); } // (cur: null after ←)
     showList(m);
   } else if (m.t === "data") { if (term) term.write(m.d.replace(/\u23fa\ufe0f?/g, "\u25cf")); } // ⏺ (before Claude's replies): iOS draws it as an emoji; ● instead
   else if (m.t === "exit") ended();
@@ -436,13 +436,13 @@ $("conn").onchange = () => { sel.host = $("conn").value; saved("host", sel.host)
 $("refresh").onclick = () => askList();
 // The kind of list (as the sidebar's three icons), remembered on the phone.
 let mode = ["code", "bot", "chat"].includes(saved("mode")) ? saved("mode") : "code";
-function setMode(v) {
+function setListMode(v) { // (not setMode: that one is Claude's mode, below)
   mode = v;
   saved("mode", v);
   for (const b of $("modes").children) b.classList.toggle("on", b.dataset.mode === v);
   if (lastList) showList(lastList);
 }
-for (const b of $("modes").children) b.onclick = () => setMode(b.dataset.mode);
+for (const b of $("modes").children) b.onclick = () => setListMode(b.dataset.mode);
 // ＋ New: in Sessions, a folder of the list to start in; in Chats, a chat at once; in Bots, its name and job.
 const showView = (v) => { for (const x of ["list", "pick", "botform", "session"]) $(x).classList.toggle("hidden", x !== v); };
 $("new").onclick = () => {
@@ -490,7 +490,7 @@ $("bot-make").onsubmit = (e) => {
 let making = null;
 function startNew(o, title) {
   making = { title, form: o.kind === "bot" };
-  if (!making.form) { cur = { id: "", title, panel: sel.panel, host: sel.host }; startOpen(true); }
+  if (!making.form) { cur = { id: "", title, panel: sel.panel, host: sel.host }; startOpen(true); making.cur = cur; }
   const t = term || { rows: 40, cols: 80 };
   send({ t: "new", panel: sel.panel, host: sel.host, ...o, rows: t.rows, cols: t.cols });
 }
@@ -500,10 +500,11 @@ function made(m) {
   if (m.error) {
     if (was?.form) { $("bot-err").textContent = m.error; return; }
     if (term) term.write(`\x1b[31m[${m.error}]\x1b[0m\r\n`);
+    if (cur && cur === was?.cur) { talkNote(m.error); ended(); } // (the chat view hides the terminal: said there too, for 8 s)
     return;
   }
   if (was?.form) { $("bot-name").value = ""; $("bot-job").value = ""; cur = { id: m.id, title: m.title, panel: sel.panel, host: sel.host }; startOpen(true); }
-  else if (cur) { cur.id = m.id; cur.title = m.title; $("title").textContent = m.title; }
+  else if (cur && cur === was?.cur) { cur.id = m.id; cur.title = m.title; $("title").textContent = m.title; } // (not another session opened meanwhile)
   // Its terminal takes the phone's size once Shelf has started it.
   setTimeout(() => { if (term) send({ t: "size", rows: term.rows, cols: term.cols }); }, 1500);
 }
@@ -628,10 +629,10 @@ function showList(m) {
 // a change further back deletes back to where they differ and types the rest, the same text again sends nothing. A
 // piece with little in common is a new phrase, sent whole. A key, a paste or 15 s without dictation starts over.
 function dictationFilter(term) {
-  let prev = null, prevAt = 0, keyAt = -Infinity;
+  let prev = null, prevAt = 0, keyAt = -Infinity, imeKeys = 0;
   const ta = term.textarea;
   if (ta) {
-    ta.addEventListener("keydown", (e) => { keyAt = performance.now(); if (e.keyCode !== 229) prev = null; }, true); // (229: an input method at work)
+    ta.addEventListener("keydown", (e) => { keyAt = performance.now(); if (e.keyCode !== 229) prev = null; else imeKeys++; }, true); // (229: an input method at work)
     ta.addEventListener("paste", () => { prev = null; }, true);
   }
   return (d) => {
@@ -639,7 +640,11 @@ function dictationFilter(term) {
     // (Not tied to the input event: a phone's dictation can come another way. Control keys, escape sequences and
     // pastes, which come in brackets, are never dictation; nor is one character just after a key, a typed one. One
     // without a key is: dictation can start with one letter, "l", then "let's".)
-    if (/[\x00-\x1f\x7f]/.test(d) || (d.length < 2 && now - keyAt < 150)) { prev = null; return d; }
+    // Nor is text that an input method made of keys typed (Chinese, Japanese: "nimen", then a space, gives "你们"): two
+    // keys or more for it (dictation gives at most one a piece). Else "你好" then "你们" would read as a correction.
+    const typed = imeKeys >= 2;
+    imeKeys = 0;
+    if (/[\x00-\x1f\x7f]/.test(d) || (d.length < 2 && now - keyAt < 150) || typed) { prev = null; return d; }
     const a = prev && now - prevAt < 15000 ? Array.from(prev) : null, b = Array.from(d);
     prev = d; prevAt = now;
     if (!a) return d;
@@ -652,12 +657,13 @@ function dictationFilter(term) {
   };
 }
 function startOpen(fresh = false) { // fresh: a new one (＋ New): Shelf starts it, no "open"
+  reopen = false; // (opened now: not again when the list comes)
   showView("session");
   $("title").textContent = cur.title;
   cur.ended = false;
   if (term) term.dispose();
   $("term").replaceChildren();
-  chat = { items: [], from: -1, start: 0, busy: false, olderBusy: 0, loaded: false, pending: [], unqueued: new Set() };
+  chat = { items: [], from: -1, start: 0, busy: false, olderBusy: 0, loaded: false, pending: [], unqueued: new Map() };
   scr = { sig: "" };
   $("session").classList.toggle("chatmode", chatMode);
   renderChat(true);
@@ -679,7 +685,7 @@ function startOpen(fresh = false) { // fresh: a new one (＋ New): Shelf starts 
 }
 $("back").onclick = () => {
   send({ t: "close" });
-  cur = null;
+  cur = null; reopen = false; making = null;
   if (term) { term.dispose(); term = null; }
   showView("list");
   askList();
@@ -787,7 +793,7 @@ $("term").addEventListener("touchmove", (e) => {
 
 let chatMode = saved("view") !== "term"; // remembered on the phone
 const CHAT_FONT = 9; // the unseen terminal's: small, so it is wide (and Claude's screen in the Mac's windows is less narrow)
-let chat = { items: [], from: -1, busy: false, loaded: false, pending: [], unqueued: new Set() };
+let chat = { items: [], from: -1, busy: false, loaded: false, pending: [], unqueued: new Map() };
 let scr = { sig: "" }; // what the terminal's screen shows: { working, ask }
 const TERM_SVG = '<svg viewBox="0 0 16 16" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 4 4-4 4"/><path d="M8.5 12.5H13"/></svg>';
 const CHAT_SVG = '<svg viewBox="0 0 16 16" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2.5c3.3 0 6 2.1 6 4.8s-2.7 4.8-6 4.8c-.7 0-1.4-.1-2-.3L3 13.3l.8-2.6C2.7 9.8 2 8.6 2 7.3 2 4.6 4.7 2.5 8 2.5z"/></svg>';
@@ -815,7 +821,7 @@ setInterval(() => { if (chat.busy && Date.now() - chat.askedAt > 15000) chat.bus
 function gotChat(m) {
   if (m.older) return gotOlder(m);
   chat.busy = false;
-  if (!cur || m.id !== cur.id || m.error) return;
+  if (!cur || m.id !== cur.id || m.error || m.stale) return; // (stale: for a session shown before)
   if (chat.bg !== !!m.bg || chat.working !== !!m.working || chat.bgText !== (m.bgText || "")) { chat.bg = !!m.bg; chat.working = !!m.working; chat.bgText = m.bgText || ""; scr.sig = ""; readScreen(); }
   if (m.reset) { chat.items = []; chat.start = m.start || 0; chat.unqueued.clear(); }
   if (m.def) chat.def = m.def;
@@ -825,7 +831,8 @@ function gotChat(m) {
   chat.loaded = true;
   if (!m.items.length && !first && !m.reset) return;
   chat.items.push(...m.items);
-  if (chat.items.length > 4000) chat.items = chat.items.slice(-4000);
+  // (At most 20000, and then no earlier ones loaded: they would come in above the ones dropped, with a gap.)
+  if (chat.items.length > 20000) { chat.items = chat.items.slice(-20000); chat.start = 0; }
   // A message sent from here shows (faded) until it is in the conversation (Claude takes it when it is free).
   // A message of yours in the conversation (or its queue): the one sent from here that it is, no longer shown as on its
   // way. Its text, or (Claude changes some: a photo's path becomes "[Image #3]") the oldest sent before it.
@@ -958,7 +965,8 @@ function renderChat(toEnd) {
     else { d.innerHTML = md(it.t); copyButtons(d); }
     return d;
   });
-  const waiting = queue.filter((q) => !chat.unqueued.has(q));
+  // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
+  const waiting = queue.filter((q) => !(Date.now() - (chat.unqueued.get(q) || 0) < 15000));
   for (const q of waiting) {
     const d = el("div", "msg me queued", q), acts = el("div", "q-acts");
     const btn = (label, run) => { const b = el("button", "", label); b.type = "button"; b.onclick = run; return b; };
@@ -1090,7 +1098,7 @@ $("msheet").onclick = (e) => { if (e.target === $("msheet")) $("msheet").classLi
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function editQueue(texts) {
   if (!texts.length) return;
-  for (const q of texts) chat.unqueued.add(q);
+  for (const q of texts) chat.unqueued.set(q, Date.now());
   renderChat();
   send({ t: "in", d: "\x1b[A" });
   await new Promise((r) => setTimeout(r, 900));
@@ -1133,8 +1141,10 @@ function md(text, linkAttrs = ' target="_blank" rel="noopener"') {
   const fmt = (x) => esc(x).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
     .replace(/~~([^~\n]+)~~/g, "<s>$1</s>")
     .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>")
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, `<a href="$2"${linkAttrs}>$1</a>`)
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, `$1<a href="$2"${linkAttrs}>$2</a>`);
+    // Links, and bare web addresses, in one pass: a second one would find an address again inside the first one's
+    // <a href="…"> (a link to "https://a/(https://b…") and break out of its href.
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(^|[\s(])(https?:\/\/[^\s<)]+)/g,
+      (_m, t, u, pre, bare) => (u ? `<a href="${u}"${linkAttrs}>${t}</a>` : `${pre}<a href="${bare}"${linkAttrs}>${bare}</a>`));
   const inline = (x) => x.split(/(`[^`\n]+`)/).map((s, k) => (k % 2 ? `<code>${esc(s.slice(1, -1))}</code>` : fmt(s))).join(""); // (code spans as they are)
   const out = [];
   text.split(/^[ \t]*```[^\n]*\n?/m).forEach((part, k) => {
@@ -1143,7 +1153,7 @@ function md(text, linkAttrs = ' target="_blank" rel="noopener"') {
     for (let i = 0; i < lines.length; ) {
       const l = lines[i];
       if (!l.trim()) { i++; continue; }
-      const h = /^(#{1,6})\s+(.+)$/.exec(l);
+      const h = /^(#{1,6})\s+(.+?)\s*$/.exec(l); // (\s*: a line that ends in "\r" too)
       if (h) { out.push(`<div class="h">${inline(h[2])}</div>`); i++; continue; }
       if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
       if (/^\s*>/.test(l)) { // a quote: its lines, the > taken off
@@ -1183,6 +1193,7 @@ function md(text, linkAttrs = ' target="_blank" rel="noopener"') {
       // A paragraph: its lines, up to an empty line or another block; its line breaks kept.
       const para = [];
       for (; i < lines.length && lines[i].trim() && !/^(#{1,6})\s/.test(lines[i]) && !item.test(lines[i]) && !/^\s*\|.*\|\s*$/.test(lines[i]) && !/^\s*>/.test(lines[i]); i++) para.push(inline(lines[i]));
+      if (!para.length) para.push(inline(lines[i++])); // (a line no block took, such as "# " alone: else this loop never ends)
       out.push(`<p>${para.join("<br>")}</p>`);
     }
   });
@@ -1347,6 +1358,7 @@ $("chatbar").onsubmit = (e) => {
   if (/^\/(effort|model)$/i.test(typed) && !files.length) { $("say").value = ""; growSay(); goIcon(); slashRow(); $("meta").onclick(); return; }
   const text = [...files.map((f) => f.path.replace(/([^\w@%+=:,./-])/g, "\\$1")), typed].filter(Boolean).join(" ");
   if (!text) { if (scr.working) { if (!scr.ask) { chat.stopAt = chat.stopTake = Date.now(); showWorking(); } send({ t: "in", d: "\x1b" }); } return; }
+  if (!ws || ws.readyState !== 1) { note("Not connected: the message stays in the box. Send it again once connected."); return; } // (else lost)
   sayRobust(text);
   // (a command such as /goal clear can run at once and leave no message in the conversation: not shown as on its way)
   if (!typed.startsWith("/")) chat.pending.push({ t: (files.length ? `[${files.length === 1 ? "1 photo" : files.length + " photos"}] ` : "") + typed, match: typed || text, at: Date.now(), q: !!scr.working }); // (q: sent while Claude works: it waits in its queue)
@@ -1618,7 +1630,7 @@ function talkOpen(id) {
 }
 for (const id of ["mic-list", "mic-session"]) $(id).onclick = () => { if (talk.on || talk.wait) { send({ t: "talk", on: false }); talkEnd(); } else talkBegin(); };
 
-setMode(mode);
+setListMode(mode);
 fitPage();
 connect();
 </script>

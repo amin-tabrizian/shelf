@@ -144,6 +144,7 @@ case "${1:-}" in
     DATA_OPT=()
     for ((i = 1; i <= $#; i++)); do
       if [ "${!i}" = "--data" ]; then j=$((i + 1)); DATA_OPT=(--data "${!j:-}"); fi
+      case "${!i}" in --data=*) a="${!i}"; DATA_OPT=(--data "${a#--data=}") ;; esac # (also as --data=<folder>)
     done
     WAS=0
     if running; then WAS=1; fi

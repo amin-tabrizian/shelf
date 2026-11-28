@@ -38,6 +38,8 @@ function loadState() {
   try { const v = JSON.parse(text); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; }
 }
 const STATE_DEFAULTS = () => ({ pins: [], archived: [], names: {}, nameCustom: {}, hosts: [], keepAlive: {}, movedHere: {}, keepAwake: {} });
+// One that does not parse at start is written over with the defaults below: a copy is kept first, to get it back from.
+if (loadState() === null) try { fs.copyFileSync(STATE_FILE, `${STATE_FILE}.bad-${Date.now()}`); } catch {}
 let state = { ...STATE_DEFAULTS(), ...(loadState() || {}) };
 let stateOnDisk = loadState() || {}; // state.json as Shelf last read or wrote it (see saveState)
 delete state.fullscreen; delete state.claudeFullscreen; // earlier names of the setting below
@@ -621,6 +623,10 @@ function lastStep(jf, size) {
 // /clear (see markCleared), for its mark.
 const SHOWN_FOR = 45;
 const wasOf = new Map(); // session id -> its tmux session's id, after a /clear (see markCleared)
+// When (ms) Keep running was last turned off for a session (see set-keep-alive). A listing of tmux taken around then
+// can still show it kept (a stop or a rename to temporary follows the setting): it does not turn it back on.
+const keepOffAt = new Map();
+const keptAgainOk = (k, t0) => !((keepOffAt.get(k) || 0) > t0 - 15000);
 function liveSessions(config) {
   const out = {};
   if (!config) return out;
@@ -629,7 +635,7 @@ function liveSessions(config) {
   const tm = localTmuxNow();
   for (const id of tm.kept) {
     out[id] = { status: "idle", kept: true };
-    if (!state.keepAlive[id]) { state.keepAlive[id] = true; restored = true; } // kept in tmux: kept (a lost setting comes back)
+    if (!state.keepAlive[id] && keptAgainOk(id, Date.now())) { state.keepAlive[id] = true; restored = true; } // kept in tmux: kept (a lost setting comes back)
   }
   if (restored) saveState();
   // In Shelf's tmux here but not kept: opened by another Mac's Shelf through this host. Opening it joins that Claude.
@@ -764,7 +770,7 @@ const hostLabel = (h) => h.replace(/^.*@/, "").split(".")[0];
 const REMOTE_PATH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; export PATH; SHELF_TMUX=tmux; ' +
   'for t in "$(command -v tmux 2>/dev/null)" /usr/bin/tmux /usr/local/bin/tmux /opt/homebrew/bin/tmux "$HOME/.local/bin/tmux" "$HOME/bin/tmux"; do ' +
   '[ -x "$t" ] || continue; case "$("$t" -L shelf ls 2>&1)" in *"protocol version mismatch"*) ;; *) SHELF_TMUX=$t; break ;; esac; done; ' +
-  'export SHELF_TMUX; tmux() { "$SHELF_TMUX" "$@"; }; ';
+  'export SHELF_TMUX; tmux() { command "$SHELF_TMUX" "$@"; }; '; // ("command": with no tmux found, "tmux" would call the function itself, endlessly)
 function ssh(host, command, input) {
   return new Promise((resolve) => {
     const p = spawn(SSH, [...SSH_OPTS, "-o", "BatchMode=yes", host, REMOTE_PATH + command], { env: cleanEnv() });
@@ -778,7 +784,7 @@ function ssh(host, command, input) {
     p.stdin.on("error", () => {}); // EPIPE when ssh ends before it reads the input; unhandled, it stops the app
     p.on("error", (e) => { clearTimeout(timer); resolve({ code: -1, out: text(outB), err: e.message }); });
     // "close", not "exit": after all of its output is read.
-    p.on("close", (code) => { clearTimeout(timer); resolve({ code: code ?? -1, out: text(outB), err: text(errB) + late }); });
+    p.on("close", (code) => { clearTimeout(timer); resolve({ code: code ?? -1, out: text(outB), bytes: Buffer.concat(outB), err: text(errB) + late }); }); // (bytes: for byte offsets)
     if (input) p.stdin.end(input);
     else p.stdin.end();
   });
@@ -919,6 +925,7 @@ function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
 const uploadsCleaned = new Set();
 const CLEAN_UPLOADS = `find "$HOME/.cache/shelf/uploads" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} + 2>/dev/null; true`;
 async function remoteList(host, config) {
+  const t0 = Date.now();
   const r = await ssh(host, `python3 - ${shq(config)}`, REMOTE_LIST); // remote_list.py expands "~" there
   if (r.code === 0 && !uploadsCleaned.has(host)) { uploadsCleaned.add(host); ssh(host, CLEAN_UPLOADS); }
   if (r.code !== 0) {
@@ -927,7 +934,7 @@ async function remoteList(host, config) {
   }
   let d;
   try {
-    d = JSON.parse(r.out);
+    d = JSON.parse(r.out.trim().split("\n").pop()); // its one line: the last (a host's shell startup files can print lines first)
   } catch {
     return { error: "Could not read the session list from the host." };
   }
@@ -944,7 +951,7 @@ async function remoteList(host, config) {
   }
   // A session kept in tmux there is kept: its setting comes back if it was lost.
   let restored = false;
-  for (const sid of d.kept || []) if (!state.keepAlive[`${host}::${sid}`]) { state.keepAlive[`${host}::${sid}`] = true; restored = true; }
+  for (const sid of d.kept || []) if (!state.keepAlive[`${host}::${sid}`] && keptAgainOk(`${host}::${sid}`, t0)) { state.keepAlive[`${host}::${sid}`] = true; restored = true; }
   if (restored) saveState();
   const label = hostLabel(host);
   const live = {};
@@ -997,8 +1004,8 @@ ipcMain.handle("seen-set", (e, seen) => {
   for (const { win } of wins.values()) if (win.webContents.id !== e.sender.id) win.webContents.send("seen", state.seen);
 });
 ipcMain.handle("set-keep-alive", (_e, id, on) => {
-  if (on) state.keepAlive[id] = true;
-  else delete state.keepAlive[id];
+  if (on) { state.keepAlive[id] = true; keepOffAt.delete(id); }
+  else { delete state.keepAlive[id]; keepOffAt.set(id, Date.now()); }
   saveState();
 });
 ipcMain.handle("remote-list", (e, host) => remoteList(host, hostConfig(panelOf(e), host)));
@@ -1581,6 +1588,7 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
     } catch {}
   }
   if (terms.has(tk)) return runningElsewhere(tk, owner);
+  if (owner.isDestroyed()) return; // closed meanwhile (the prompt file on a host): nobody would see this Claude, nor end it
   const ent = { key: tk }; // the key changes when /clear moves the terminal to a new session (see session-cleared)
   const send = (ch, ...a) => { if (!owner.isDestroyed()) owner.send(ch, ent.key, ...a); };
   // A missing folder is an error: starting elsewhere would make Claude look in the wrong project.
@@ -2783,6 +2791,8 @@ const phoneUpdate = () => (process.env.SHELF_LOADER && updateFound ? updateFound
 async function installUpdateFrom(text, from) {
   const parent = focusedWin();
   const say = (message, detail) => dialog.showMessageBox(parent, { type: "warning", message, detail, buttons: ["OK"] });
+  // (Installed, it would never start: Shelf runs its source folder.)
+  if (!process.env.SHELF_LOADER) return say("This Shelf runs from its source folder: it does not install updates.", "Build it again from the folder instead.");
   let u, files;
   try { ({ u, files } = readUpdate(text)); } catch { return say("This file is not a Shelf update."); }
   const current = require("./package.json").version;
@@ -2842,7 +2852,7 @@ async function checkUpdates(manual = false) {
   const current = require("./package.json").version;
   state.updateChecked = Date.now();
   updateFound = isNewer(version, current) ? { version, text, from: url } : null;
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update-available", updateFound ? version : null);
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update-available", phoneUpdate()); // (only under the loader: see phoneUpdate)
   for (const pc of phone.conns) try { pc.ws.send(JSON.stringify({ t: "update", version: phoneUpdate() })); } catch {} // (the phone's ↑)
   if (manual) {
     if (updateFound) await installUpdateFrom(text, url);
@@ -2893,7 +2903,7 @@ ipcMain.handle("colors-set", (_e, c) => {
 ipcMain.handle("update-url-get", () => UPDATE_URL);
 ipcMain.handle("update-url-set", () => UPDATE_URL);
 ipcMain.handle("update-check", () => checkUpdates(true));
-ipcMain.handle("update-available", () => (updateFound ? updateFound.version : null));
+ipcMain.handle("update-available", () => phoneUpdate());
 // Download it again on the click: a newer build may be at the link since the last check.
 ipcMain.handle("update-install", () => checkUpdates(true));
 app.whenReady().then(() => {
@@ -3180,7 +3190,7 @@ function phoneServe(o) {
       const nonce = crypto.randomBytes(16).toString("base64");
       res.writeHead(200, { ...SAFE, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
         "Content-Security-Policy": `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; ` +
-          "connect-src 'self' ws: wss:; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+          "connect-src 'self' ws: wss:; img-src 'self' data: blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       return res.end(head ? "" : o.page().replace(/<script>/g, `<script nonce="${nonce}">`));
     }
     const f = Object.prototype.hasOwnProperty.call(o.files, url) ? o.files[url] : null;
@@ -3459,7 +3469,7 @@ function talkOver(items, st, idle, ms, request, nth) {
 function talkEngine(h) {
   let talk = null;    // { s: the conversation (talk.js), at: when it began }
   let gen = 0;        // raised when the conversation is stopped: the requests of before are no longer waited for
-  const waited = [];  // the requests Claude has, waited for now (their texts)
+  const waited = [];  // the requests Claude has, waited for now: { key (its text), id (its session), from (where its transcript ended then) }
   let starting = false;
   let speakUntil = 0; // about when the voice ends what it says now (its sound comes faster than it plays)
   // What was said, by both sides: the model's connection ends after some minutes, and the next one gets this, so that
@@ -3677,9 +3687,19 @@ function talkEngine(h) {
     const first = await readChat(p, id, { from: -1 }, holder);
     if (first.error) return { error: first.error };
     let from = Number.isFinite(first.from) ? first.from : -1;
-    const nth = waited.filter((x) => x === key).length;
-    waited.push(key);
-    if (!(await talkUp(row))) { const i = waited.indexOf(key); if (i >= 0) waited.splice(i, 1); return { error: "The session did not start. Tell the user to look at the screen." }; }
+    // The same request sent before in this session, still waited for: the ones of them Claude has not taken yet (no
+    // "me" for them in its transcript by now) come before this one's (see talkSpan). Claude takes them in order, so
+    // the "me"s since the first of them was sent are the ones taken. (Not read: all of them count, as before.)
+    const same = waited.filter((x) => x.key === key && x.id === id);
+    let nth = same.length;
+    if (nth && same[0].from >= 0) {
+      const since = await readChat(p, id, { from: same[0].from }, {}).catch(() => null);
+      if (since && !since.error && !since.reset)
+        nth = Math.max(0, nth - (since.items || []).filter((x) => x.who === "me" && String(x.t || "").replace(/\s+/g, " ").trim() === key).length);
+    }
+    const entry = { key, id, from };
+    waited.push(entry);
+    if (!(await talkUp(row))) { const i = waited.indexOf(entry); if (i >= 0) waited.splice(i, 1); return { error: "The session did not start. Tell the user to look at the screen." }; }
     say({ t: "tsaid", id, text }); // (the chat there shows it at once, as a message typed in its box: else only once Claude took it)
     await chatSay((d) => h.write(row, d), text, false);
     const hand = byHand && byHand.sessionNow ? `The user opened the session "${byHand.sessionNow}" by hand, and this work runs there. ` : "";
@@ -3723,7 +3743,7 @@ function talkEngine(h) {
             if (step) quiet().then(() => { if (gen === mine) talkNote(talkStep(text, step.t)); });
           }
         }
-      } finally { ended = true; const i = waited.indexOf(key); if (i >= 0) waited.splice(i, 1); }
+      } finally { ended = true; const i = waited.indexOf(entry); if (i >= 0) waited.splice(i, 1); }
     })();
     const tell = async (r) => { if (r.dropped) return; await quiet(); talkNote(talkDone(text, r)); };
     const soon = await Promise.race([watch, pause(TALK_WAIT).then(() => null)]);
@@ -3761,11 +3781,14 @@ function talkEngine(h) {
 
 // One phone page. It lists the sessions of a workspace's Mac or host, and shows one session at a time in a terminal
 // of its own (key "phone:<n>" in terms): a second view of the session's tmux, next to a window that shows it.
+// Sessions started from a phone page (＋ New): listed only once they have a message (see listSessions), so a page that
+// connects again, after a drop, would not find one opened before it: listed for it meanwhile, while it runs (a day at most).
+const phoneMade = new Map(); // id -> { row, at }
 function phoneConn(ws) {
   const c = { ws, n: ++phone.n, rows: new Map(), closed: false, owner: null };
   const tk = "phone:" + c.n;
   const say = (m) => ws.send(JSON.stringify(m));
-  const stop = () => { c.owner = null; c.viewing = null; c.chatFile = null; const t = terms.get(tk); if (t) { terms.delete(tk); t.proc.kill(); } };
+  const stop = () => { c.owner = null; c.viewing = null; c.chatFile = null; c.making = null; const t = terms.get(tk); if (t) { terms.delete(tk); t.proc.kill(); } };
   // The list's search: the sessions whose conversation has the text (as the sidebar's search).
   const search = async (m) => {
     const p = state.panels.find((x) => x.id === m.panel) || state.panels[0];
@@ -3787,16 +3810,22 @@ function phoneConn(ws) {
       } else { const config = localConfig(p); sessions = listSessions(config); live = liveSessions(config); }
     } catch (e) { return reply({ error: String(e.message || e) }); }
     const STATUS = { busy: "working", waiting: "input", idle: "idle", shell: "background" }; // (as STATUS_MAP in renderer.js)
+    const listed = new Set(sessions.map((s) => s.id));
+    for (const [id, x] of phoneMade) if (listed.has(id) || Date.now() - x.at > 86400000) phoneMade.delete(id);
+    const made = [...phoneMade].filter(([id, x]) => x.row.panel === p.id && (x.row.host || "") === host && live[id]).map(([id, x]) => ({
+      id, title: x.row.title, cwd: x.row.cwd, mtime: x.at, chat: !!x.row.chat || CHAT_DIR_RE.test(x.row.cwd || ""), bot: BOT_DIR_RE.test(x.row.cwd || ""),
+      status: STATUS[live[id].status] || (live[id].status ? "working" : "idle"), bg: false, lastReply: 0, pinned: false, pinOrder: -1, keep: !!state.keepAlive[id] }));
     const out = sessions.filter((s) => !s.archived).map((s) => {
       const l = live[s.id];
       // As a Shelf window shows it (see statusReport in renderer.js): the same dot on the phone as on the Mac.
       const w = shownStatus(s.id);
       let status, bg;
-      if (w) { status = w[0] || ""; bg = !!w[1]; }
-      // Claude's own status says it works: working, whatever a window shows (a window can show it held while the
-      // Cockpit asks it, or late).
-      if (w && l && STATUS[l.status] === "working" && status !== "input") { status = "working"; bg = false; }
-      else { // no window has it: worked out the same way here
+      if (w) {
+        status = w[0] || ""; bg = !!w[1];
+        // Claude's own status says it works: working, whatever a window shows (a window can show it held while the
+        // Cockpit asks it, or late).
+        if (l && STATUS[l.status] === "working" && status !== "input") { status = "working"; bg = false; }
+      } else { // no window has it: worked out the same way here
         status = l ? STATUS[l.status] || (l.status ? "working" : "idle") : "";
         const seen = (state.seen || {})[s.id];
         // Finished and not seen yet: blue. Never seen by any window: not blue (as unseenReply in renderer.js).
@@ -3810,8 +3839,10 @@ function phoneConn(ws) {
       return { id: s.id, title: s.title, cwd: s.cwd, mtime: s.mtime, chat: !!s.chat || CHAT_DIR_RE.test(s.cwd || ""),
         bot: !!s.bot || BOT_DIR_RE.test(s.cwd || ""), status, bg, lastReply: l?.lastReply || 0,
         pinned: !!s.pinned, pinOrder: s.pinned ? s.pinOrder : -1, keep: !!state.keepAlive[s.id] };
-    }).sort((a, b) => (b.pinned - a.pinned) || (!!b.status - !!a.status) || b.mtime - a.mtime).slice(0, 150); // pinned and running ones first, then the newest
-    c.rows = new Map(out.map((r) => [r.id, { ...r, host, panel: p.id }]));
+    }).concat(made).sort((a, b) => (b.pinned - a.pinned) || (!!b.status - !!a.status) || b.mtime - a.mtime).slice(0, 150); // pinned and running ones first, then the newest
+    const rows = new Map(out.map((r) => [r.id, { ...r, host, panel: p.id }]));
+    if (c.viewing && !rows.has(c.viewing) && c.rows.has(c.viewing)) rows.set(c.viewing, c.rows.get(c.viewing)); // (a new one: listed after its first message)
+    c.rows = rows;
     c.listed = { panel: p.id, host }; // (the list the page shows: read again for a conversation, see talk)
     reply({ termFont: termFont(), sessions: out.map(({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, chat, bot }) => ({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, chat, bot })) });
   };
@@ -3858,7 +3889,7 @@ function phoneConn(ws) {
     if (m.t === "hello") say({ t: "info", version: require("./package.json").version, mac: os.hostname().replace(/\.local$/, ""), colors: colors(), update: phoneUpdate(), talk: talkReady(),
       panels: state.panels.map((p) => ({ id: p.id, name: p.name || "Default", mac: !!localConfig(p), hosts: hostsOf(p) })) });
     else if (m.t === "list") list(m).catch(() => {});
-    else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, ids: [] }));
+    else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, panel: m.panel, host: m.host, ids: [] })); // (panel, host: the page takes only its own list's)
     else if (m.t === "open") open(m).catch(() => {});
     else if (m.t === "in") { if (typeof m.d === "string" && m.d.length <= 100000) terms.get(tk)?.proc.stdin.write(m.d); }
     else if (m.t === "size") { const r = Math.round(Number(m.rows)), k = Math.round(Number(m.cols)); if (r >= 5 && r <= 300 && k >= 20 && k <= 500) terms.get(tk)?.proc.stdio[3].write(`${r} ${k}\n`); }
@@ -3888,7 +3919,7 @@ function phoneConn(ws) {
       for (let i = 0; i < 40 && !(c.viewing === row.id && terms.get(tk)); i++) await new Promise((r) => setTimeout(r, 250));
       return c.viewing === row.id && !!terms.get(tk);
     },
-    write: (_row, d) => { terms.get(tk)?.proc.stdin.write(d); },
+    write: (row, d) => { if (c.viewing === row.id) terms.get(tk)?.proc.stdin.write(d); }, // (not into another one the phone opened meanwhile)
     // (The page starts it, as its ＋ does: { t: "tnew", cwd }.)
     create: async (cwd) => {
       const was = c.viewing;
@@ -3921,17 +3952,18 @@ function phoneConn(ws) {
       c.clearAt = Date.now();
       try {
         const p = panelById(row.panel), live = row.host ? (await remoteList(row.host, hostConfig(p, row.host))).live || {} : liveSessions(localConfig(p));
-        const pre = row.host ? row.host + "::" : "", nid = Object.keys(live).map((k) => (live[k].was && pre + live[k].was === id ? pre + k : "")).find(Boolean);
+        const pre = row.host ? row.host + "::" : "", nid = Object.keys(live).find((k) => live[k].was && pre + live[k].was === id); // (live's keys: with the host already)
         if (nid && !c.rows.has(nid) && await sessionCleared(id, nid, row.host || "", row.title)) {
           c.rows.set(nid, { ...row, id: nid }); c.rows.delete(id);
-          if (c.viewing !== id) return;
+          if (c.viewing !== id) return say({ t: "chat", id, stale: true }); // (see below)
           c.viewing = nid; c.chatFile = null;
           return say({ t: "cleared", old: id, id: nid });
         }
       } catch (e) { console.error("chat: /clear check failed:", e?.message || e); }
     }
     const r = await readChat(panelById(row.panel), id, m, c);
-    if (c.viewing !== id) return;
+    // Another session shown now: an answer all the same, else the page waits 15 s before it asks for that one's.
+    if (c.viewing !== id) return m.before === undefined ? say({ t: "chat", id, stale: true }) : undefined;
     if (m.before === undefined) c.quiet = !(r.items || []).length;
     // Its status as the Mac's windows show it ([status, background work too]): for "Working in the background…".
     // (background: agents or shells running now, not only jobs scheduled for later; working: as the windows show it)
@@ -3995,6 +4027,7 @@ function phoneConn(ws) {
   // list shows; started as in a window (see startNew, openChat and the bot form in renderer.js), and kept running
   // where tmux is (as one the phone opens). { t: "new", id, title } goes back first, then its terminal.
   const create = async (m) => {
+    const making = c.making = {}; // (a session opened, the page's ← or another ＋ New meanwhile, see stop: this one is dropped)
     const p = state.panels.find((x) => x.id === m.panel) || state.panels[0];
     const host = typeof m.host === "string" ? m.host : "";
     if (host && !hostsOf(p).includes(host)) return say({ t: "new", error: "This host is not in the workspace." });
@@ -4016,6 +4049,7 @@ function phoneConn(ws) {
       if (![...c.rows.values()].some((r) => r.cwd === cwd && r.host === host)) return say({ t: "new", error: "Pick a folder of the list." });
       title = "New session";
     }
+    if (c.closed || c.making !== making) return; // (the page went away, or shows another session now: nobody would see it)
     stop();
     const owner = { id: "phone-" + c.n, panel: p.id, isDestroyed: () => c.closed || c.owner !== owner,
       send: (ch, _key, a) => { if (ch === "term-data") say({ t: "data", d: a }); else if (ch === "term-exit") say({ t: "exit", code: a }); } };
@@ -4023,6 +4057,7 @@ function phoneConn(ws) {
     c.viewing = id;
     c.host = host;
     c.rows.set(id, { id, title, cwd, host, panel: p.id, chat: m.kind === "chat", status: "working" }); // (opened again from it after a drop)
+    phoneMade.set(id, { row: c.rows.get(id), at: Date.now() }); // (and from a page that connects again: see list)
     if (host ? phoneHostTmux.get(host) !== false : !!LOCAL_TMUX) { state.keepAlive[id] = true; saveState(); }
     say({ t: "new", id, title });
     const n = (v, lo, hi, d) => { const x = Math.round(Number(v)); return x >= lo && x <= hi ? x : d; };
@@ -4054,9 +4089,10 @@ async function chatPart(host, f, b, len) {
   if (host) {
     const start = b < 0 ? `$(( s > ${len} ? s - ${len} : 0 ))` : String(b);
     const r = await ssh(host, `f=${shq(f)}; s=$(wc -c < "$f") || exit 0; b=${start}; [ "$b" -gt "$s" ] && b=0; echo "$b"; tail -c +$((b + 1)) "$f" | head -c ${len}`);
-    const k = r.out.indexOf("\n");
+    // (Its bytes, not its text: a part that starts or ends within a character would decode to other bytes.)
+    const k = r.bytes.indexOf(10);
     if (k < 0) throw new Error("not read");
-    return { b: Number(r.out.slice(0, k)), buf: Buffer.from(r.out.slice(k + 1)) };
+    return { b: Number(r.bytes.subarray(0, k).toString()), buf: r.bytes.subarray(k + 1) };
   }
   const fd = fs.openSync(f, "r");
   try {
@@ -4094,7 +4130,7 @@ function onlyLabel(id, items) {
   if (!at || !Array.isArray(items)) return items;
   for (const it of items) {
     if (!it || it.who !== "event" || typeof it.t !== "string" || !/saved as your default for new sessions/.test(it.t)) continue;
-    const ts = Date.parse(it.ts);
+    const ts = typeof it.ts === "number" ? it.ts : Date.parse(it.ts); // (chatItems gives ms)
     if (!at.some((a) => ts >= a - 10000 && ts <= a + 60000)) continue;
     it.t = it.t.replace(/ \(saved as your default for new sessions\)/, " (this session only)").replace(/ and saved as your default for new sessions/, " for this session only");
   }
@@ -4144,13 +4180,13 @@ async function chatDefaults(p, host, holder) {
 async function chatLive(host, sid, holder) {
   try {
     if (host) {
-      if (holder.live && Date.now() - holder.live.at < 10000) return holder.live.v;
+      if (holder.live && holder.live.sid === sid && Date.now() - holder.live.at < 10000) return holder.live.v; // (the same session's: a holder can show another one now)
       const r = await ssh(host, `cat ~/.cache/shelf/status/${shq(sid)}.json 2>/dev/null`);
-      holder.live = { at: Date.now(), v: liveOf(r.out) };
+      holder.live = { sid, at: Date.now(), v: liveOf(r.out) };
       return holder.live.v;
     }
     const f = path.join(HOME, ".cache", "shelf", "status", sid + ".json"), t = fs.statSync(f).mtimeMs;
-    if (holder.live?.t !== t) holder.live = { t, v: liveOf(fs.readFileSync(f, "utf8")) };
+    if (holder.live?.t !== t || holder.live.sid !== sid) holder.live = { sid, t, v: liveOf(fs.readFileSync(f, "utf8")) };
     return holder.live.v;
   } catch { return null; }
 }

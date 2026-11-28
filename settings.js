@@ -249,10 +249,12 @@ $("save").onclick = async () => {
   if (tk && tk.invalid) { $("msg").className = "s-err"; $("msg").textContent = `Talk: ${tk.invalid}`; return; }
   // (a Shelf not restarted since this setting came has no phoneSet: the rest still saves)
   const ph = phoneWas ? await applyPhone().catch(() => null) : null;
-  if (ph && (ph.invalid || ph.error)) { $("msg").className = "s-err"; $("msg").textContent = `Phone access: ${ph.invalid || ph.error}`; return; }
+  if (ph && ph.invalid) { $("msg").className = "s-err"; $("msg").textContent = `Phone access: ${ph.invalid}`; return; }
   const r = await window.api.panelsSave(panels);
   const msg = $("msg");
   if (r.error) { msg.className = "s-err"; msg.textContent = r.error; return; }
+  // (Its server's own trouble, such as a port in use, does not keep the rest from being saved: said, the window open.)
+  if (ph && ph.error) { msg.className = "s-err"; msg.textContent = `Saved. Phone access: ${ph.error}`; return; }
   window.close();
 };
 
