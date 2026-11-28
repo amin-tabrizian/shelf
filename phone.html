@@ -406,6 +406,7 @@ function onMessage(m) {
   else if (m.t === "talk") gotTalk(m);
   else if (m.t === "topen") talkOpen(m.id);
   // What the voice gives to Claude: in the chat at once, as a message sent from its box (see the box's submit).
+  else if (m.t === "said") gotSaid(m);
   else if (m.t === "tsaid") { if (cur && cur.id === m.id && typeof m.text === "string" && !m.text.startsWith("/")) { chat.pending.push({ t: m.text, match: m.text, at: Date.now(), q: !!scr.working }); renderChat(true); } }
   else if (m.t === "tnew") startNew({ kind: "session", cwd: String(m.cwd || "") }, "New session"); // (the voice starts one: as ＋ in its folder)
 }
@@ -1405,9 +1406,10 @@ $("chatbar").onsubmit = (e) => {
   const text = [...files.map((f) => f.path.replace(/([^\w@%+=:,./-])/g, "\\$1")), typed].filter(Boolean).join(" ");
   if (!text) { if (scr.working) { if (!scr.ask) { chat.stopAt = chat.stopTake = Date.now(); showWorking(); } send({ t: "in", d: "\x1b" }); } return; }
   if (!ws || ws.readyState !== 1) { note("Not connected: the message stays in the box. Send it again once connected."); return; } // (else lost)
-  sayRobust(text);
   // (a command such as /goal clear can run at once and leave no message in the conversation: not shown as on its way)
-  if (!typed.startsWith("/")) chat.pending.push({ t: (files.length ? `[${files.length === 1 ? "1 photo" : files.length + " photos"}] ` : "") + typed, match: typed || text, at: Date.now(), q: !!scr.working }); // (q: sent while Claude works: it waits in its queue)
+  const pend = typed.startsWith("/") ? null : { t: (files.length ? `[${files.length === 1 ? "1 photo" : files.length + " photos"}] ` : "") + typed, match: typed || text, at: Date.now(), q: !!scr.working }; // (q: sent while Claude works: it waits in its queue)
+  if (pend) chat.pending.push(pend);
+  sayRobust(text, pend);
   for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
   files = [];
   showFiles();
@@ -1418,15 +1420,35 @@ $("chatbar").onsubmit = (e) => {
 $("go").addEventListener("pointerdown", (e) => e.preventDefault()); // (the keyboard stays up)
 // A message from the chat, made sure to arrive: a box of /btw's open (the Cockpit's, say) would take it, so it is closed
 // first; and if the text still sits at Claude's prompt after it is sent, Enter again.
-async function sayRobust(text) {
+// Shelf answers each message ({ t: "said", n, ok }): typed into the terminal, or no terminal for this page there.
+let sayN = 0;
+const saidWait = new Map(); // n -> its answer's resolve
+function gotSaid(m) { const r = saidWait.get(m.n); if (r) { saidWait.delete(m.n); r(m); } }
+function notSent(p) { if (p) { p.lost = true; renderChat(); } }
+async function sayRobust(text, p, tries = 0) {
   chat.stopAt = chat.stopTake = 0; // (a message: no longer "Interrupted"; and Claude's prompt is not taken back into the box: it is this message)
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const lines = () => { if (!term) return []; const b = term.buffer.active, out = []; for (let y = b.viewportY; y < b.viewportY + term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
+  const lines = () => { if (!term) return []; const b = term.buffer.active, out = []; for (let y = b.baseY; y < b.baseY + term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
   if (lines().filter((l) => l.trim()).slice(-3).some((l) => /Esc to close/.test(l))) { send({ t: "in", d: "\x1b" }); await pause(700); }
-  send({ t: "say", text, cancel: !!scr.ask });
-  await pause(2200); // (the paste, then Enter 0.6 s later, over the network)
-  const p = lines().findLast((l) => l.trimStart().startsWith("❯"));
-  if (p && p.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " ").slice(0, 25))) send({ t: "in", d: "\r" });
+  const n = ++sayN, was = cur, sock = ws;
+  const answer = new Promise((r) => { saidWait.set(n, r); setTimeout(() => { if (saidWait.delete(n)) r(null); }, 8000); });
+  send({ t: "say", text, cancel: !!scr.ask, n });
+  const a = await answer;
+  if (!a) { // no answer: the connection is dead (the phone slept, and the page still took it for open). A new one.
+    notSent(p);
+    if (ws && ws === sock) { const s = ws; ws = null; try { s.close(); } catch {} note("Connecting…"); connect(); }
+    return;
+  }
+  if (!a.ok) { // no terminal there for this page yet (it connected again): the session opened again, then sent again
+    if (tries >= 5 || cur !== was || !cur || cur.ended) return notSent(p);
+    if (!tries && !reopen) { startOpen(); if (p) chat.pending.push(p); renderChat(true); }
+    await pause(1500);
+    if (cur !== was) return notSent(p);
+    return sayRobust(text, p, tries + 1);
+  }
+  await pause(1600); // (the paste, then Enter 0.6 s later, over the network)
+  const pr = lines().findLast((l) => l.trimStart().startsWith("❯"));
+  if (pr && pr.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " ").slice(0, 25))) send({ t: "in", d: "\r" });
 }
 setInterval(() => {
   const lost = chat.pending.filter((p) => !p.lost && !p.ok && Date.now() - p.at > 30000 && !scr.working);

@@ -3786,6 +3786,14 @@ function talkEngine(h) {
   };
 }
 
+// What happens to the phone's messages, for finding why one was lost: phone.log in Shelf's data folder (1 MB at most).
+function phoneLog(line) {
+  try {
+    const f = path.join(app.getPath("userData"), "phone.log");
+    try { if (fs.statSync(f).size > 1e6) fs.renameSync(f, f + ".old"); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} ${line}\n`);
+  } catch {}
+}
 // One phone page. It lists the sessions of a workspace's Mac or host, and shows one session at a time in a terminal
 // of its own (key "phone:<n>" in terms): a second view of the session's tmux, next to a window that shows it.
 // Sessions started from a phone page (＋ New): listed only once they have a message (see listSessions), so a page that
@@ -3978,6 +3986,12 @@ function phoneConn(ws) {
     say({ t: "chat", id, ...r, bg, working, bgText });
   };
   const sayText = async (m) => {
+    // The page waits for this answer (n: its number): no terminal here for it (just after it connected again, say),
+    // it opens the session and sends it again; no answer, its connection is dead (see sayRobust in phone.html).
+    const ok = !!terms.get(tk);
+    if (m.n !== undefined) say({ t: "said", n: m.n, ok });
+    phoneLog(`phone ${c.n}: message (${String(m.text || "").length} chars) for ${c.viewing || "no session"}: ${ok ? "typed" : "no terminal, dropped"}`);
+    if (!ok) return;
     // /model or /effort: for this session only (see keepDefaults).
     const row = c.viewing && c.rows.get(c.viewing);
     if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "", row.id).catch(() => {});
