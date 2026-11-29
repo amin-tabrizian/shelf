@@ -3407,9 +3407,9 @@ async function pushNotify(id, st, title) {
     if (code === 404 || code === 410) pushRemove(sub.endpoint);
   }
 }
-// From the windows' reports (status-report): a session that asks (input), or finishes: done, or idle right after
-// working (one on a window's screen, or open on a phone, is seen, so not done: it still notifies when you are not
-// in Shelf), and stays so PUSH_WAIT. (Not at the first report: those that were so before Shelf started.)
+// From the windows' reports (status-report): a session that asks (input), or finishes: done, or idle or background
+// right after working (one on a window's screen, or open on a phone, is seen, so not done: it still notifies when
+// you are not in Shelf), and stays so PUSH_WAIT. (Not at the first report: those that were so before Shelf started.)
 const pushWas = new Map(), pushTimers = new Map(); // id -> status last reported; id -> its wait
 function pushWatch(m) {
   for (const [id, v] of Object.entries(m)) {
@@ -3418,7 +3418,8 @@ function pushWatch(m) {
     pushWas.set(id, st);
     clearTimeout(pushTimers.get(id));
     pushTimers.delete(id);
-    const kind = st === "input" ? "input" : st === "done" || (st === "idle" && (was === "working" || was === "background")) ? "done" : "";
+    const kind = st === "input" ? "input" : st === "done" || (st === "idle" && (was === "working" || was === "background")) ||
+      (st === "background" && was === "working") ? "done" : ""; // (background: its prompt free again, with shells or agents it started still running)
     if (was === undefined || !kind) continue;
     pushTimers.set(id, setTimeout(() => {
       pushTimers.delete(id);
