@@ -5814,6 +5814,13 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.408.0", items: [
+    "A cleaner look: the sidebar and top bar in the system font, larger icons of one size and one style, the top bar in the page's color with a thin line under it, and more room between turns in the chat.",
+    "Chat view: the chat and </> icons at the top right switch between the chat and the terminal (as in Claude's app). On the phone too.",
+    "Chat view: the text is 1 px larger than the terminal's (14 px by default); the Working line, code and tables follow it.",
+    "Chat view (Mac and phone): bold with code in it, bold with a * in it, \\| in a table, and \\* or \\_ now show as they should.",
+    "The new-session page and the Cockpit are 28% see-through, with no setting for it.",
+  ] },
   { v: "1.407.0", items: [
     "Phone: notifications when a session finishes or asks you something (touch ⚙ at the bottom of the list; open Shelf from its Home Screen icon). By Amin Tabrizian.",
     "Phone: questions with several answers have boxes to tick and a Submit button, and the \"Review your answers\" step shows.",
@@ -6613,10 +6620,22 @@ function cvOn(id) { return terms.has(id) && (cvPick?.[id] ? cvPick[id] === "chat
 window.api.chatViewGet().then((on) => { cvSetting = on; cvShow(); }).catch(() => {});
 window.api.onChatView((on) => { cvSetting = on; cvShow(); if (activeId && !cvFocus(activeId)) terms.get(activeId)?.term.focus(); });
 var CV_CHAT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5c3.3 0 6 2.1 6 4.8s-2.7 4.8-6 4.8c-.7 0-1.4-.1-2-.3L3 13.3l.8-2.6C2.7 9.8 2 8.6 2 7.3 2 4.6 4.7 2.5 8 2.5z"/></svg>';
+var CV_CODE_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9 3 7 13"/></svg>';
 var CV_TERM_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4 4 4-4 4"/><path d="M8.5 12.5H13"/></svg>';
+// Two icons side by side, as Claude's app: the chat and the terminal (</>); the one shown is lit, a click on the other switches.
 {
-  const b = el("button", "btn ico hidden");
+  const b = el("span", "seg view-seg hidden");
   b.id = "chat-btn";
+  const opt = (view, icon, title) => {
+    const o = el("button", "seg-opt");
+    o.dataset.view = view;
+    o.innerHTML = icon;
+    o.title = title;
+    o.setAttribute("aria-label", title);
+    o.onclick = (e) => { e.stopPropagation(); if (activeId && terms.has(activeId) && cvOn(activeId) !== (view === "chat")) b.onclick(); };
+    return o;
+  };
+  b.append(opt("chat", CV_CHAT_ICON, "Chat"), opt("term", CV_CODE_ICON, "Terminal"));
   b.onclick = () => {
     if (!activeId || !terms.has(activeId)) return;
     const next = cvOn(activeId) ? "term" : "chat";
@@ -6637,9 +6656,7 @@ function cvButton() {
   b.classList.toggle("hidden", !on);
   if (!on) return;
   const chat = cvOn(activeId);
-  b.innerHTML = chat ? CV_TERM_ICON : CV_CHAT_ICON;
-  b.title = chat ? "Show the terminal" : "Show the chat";
-  b.setAttribute("aria-label", b.title);
+  for (const o of b.children) o.classList.toggle("on", (o.dataset.view === "chat") === chat);
 }
 // Each session: its view as the setting says; a chat view made the first time it shows.
 function cvShow() {
@@ -7172,14 +7189,20 @@ function cvEvent(it) {
 // **bold**, *italics*, links.
 function cvMd(text, linkAttrs = "") {
   const esc = (x) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-  const fmt = (x) => esc(x).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+  const fmt = (x) => esc(x).replace(/\*\*(?![\s*])([^\n]*?[^\s*])\*\*/g, "<b>$1</b>") // (a * inside too: "**2*3 = 6**")
     .replace(/~~([^~\n]+)~~/g, "<s>$1</s>")
     .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>")
     // Links, and bare web addresses, in one pass: a second one would find an address again inside the first one's
     // <a href="…"> (a link to "https://a/(https://b…") and break out of its href.
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(^|[\s(])(https?:\/\/[^\s<)]+)/g,
       (_m, t, u, pre, bare) => (u ? `<a href="${u}"${linkAttrs}>${t}</a>` : `${pre}<a href="${bare}"${linkAttrs}>${bare}</a>`));
-  const inline = (x) => x.split(/(`[^`\n]+`)/).map((s, k) => (k % 2 ? `<code>${esc(s.slice(1, -1))}</code>` : fmt(s))).join(""); // (code spans as they are)
+  // Code spans as they are: set aside first, so bold or a link around one still works ("**the `x` switch**").
+  const inline = (x) => {
+    const codes = [];
+    // (and a \ before a mark is that mark as it is: "2\*3" is "2*3", as plain text)
+    const y = x.replace(/\0/g, "").replace(/`[^`\n]+`|\\([\\`*_~#|[\]()<>!.+-])/g, (m, ch) => { codes.push(ch ? [ch] : m.slice(1, -1)); return `\0${codes.length - 1}\0`; });
+    return fmt(y).replace(/\0(\d+)\0/g, (_m, n) => (Array.isArray(codes[n]) ? esc(codes[n][0]) : `<code>${esc(codes[n])}</code>`));
+  };
   const out = [];
   text.split(/^[ \t]*```[^\n]*\n?/m).forEach((part, k) => {
     if (k % 2) { out.push(`<pre>${esc(part.replace(/\n$/, ""))}</pre>`); return; }
@@ -7199,7 +7222,7 @@ function cvMd(text, linkAttrs = "") {
       // A table: its rows, the line of dashes under the header left out.
       if (/^\s*\|.*\|\s*$/.test(l)) {
         const rows = [];
-        for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].trim().slice(1, -1).split("|").map((c) => inline(c.trim())));
+        for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, "|")))); // (\| is a | in its cell)
         out.push(`<table>${rows.map((r, j) => `<tr>${r.map((c) => (j ? `<td>${c}</td>` : `<th>${c}</th>`)).join("")}</tr>`).join("")}</table>`);
         continue;
       }

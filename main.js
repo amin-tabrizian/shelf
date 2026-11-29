@@ -2235,9 +2235,8 @@ ipcMain.handle("scroll-speed-set", (_e, n) => { state.scrollSpeed = Math.min(10,
 const TERM_FONT_SIZES = [11, 12, 13, 14, 15, 16, 17, 18];
 const termFont = () => (TERM_FONT_SIZES.includes(Number(state.termFont)) ? Number(state.termFont) : 13);
 ipcMain.handle("term-font-get", () => termFont());
-// How see-through the new-session page and the Cockpit are: 0 to 40 (% of the desktop's blur that shows; 12 by default).
-const PAGE_CLEAR_DEFAULT = 12;
-const pageClear = () => { const n = Math.round(Number(state.pageClear ?? PAGE_CLEAR_DEFAULT)); return Number.isFinite(n) ? Math.min(40, Math.max(0, n)) : PAGE_CLEAR_DEFAULT; };
+// How see-through the new-session page and the Cockpit are: 28% of the desktop's blur shows (no longer a setting).
+const pageClear = () => 28;
 ipcMain.on("page-clear-get", (e) => { e.returnValue = pageClear(); });
 ipcMain.handle("page-clear-set", (_e, n) => {
   state.pageClear = Math.min(40, Math.max(0, Math.round(Number(n)) || 0));

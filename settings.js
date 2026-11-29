@@ -177,7 +177,6 @@ $("term-font").onchange = async () => { $("term-font").value = await window.api.
 $("scroll-speed").oninput = () => ($("scroll-speed-val").textContent = $("scroll-speed").value);
 $("scroll-speed").onchange = async () => { $("scroll-speed").value = await window.api.scrollSpeedSet($("scroll-speed").value); };
 $("color-reset").onclick = () => { showColors(COLORS_DEFAULT); pushColors(); };
-$("page-clear").oninput = () => { $("page-clear-val").textContent = $("page-clear").value + "%"; window.api.pageClearSet($("page-clear").value); };
 // Phone access: Apply (and Save) send the fields; the status below them updates while the window is open.
 let phoneWas = null; // the values the fields were last filled from (a field the user edits is left alone)
 const phoneFields = () => ({ on: $("phone-on").checked, port: $("phone-port").value, cmd: $("phone-cmd").value.trim() });
@@ -320,8 +319,6 @@ async function load() {
   $("scroll-speed").value = await window.api.scrollSpeedGet();
   $("scroll-speed-val").textContent = $("scroll-speed").value;
   showColors(colorsWas);
-  $("page-clear").value = window.api.pageClearGet();
-  $("page-clear-val").textContent = $("page-clear").value + "%";
   render();
 }
 load();

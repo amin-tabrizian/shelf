@@ -255,7 +255,7 @@ Each chat runs in a different empty folder. Use a chat for a short question.
 
 ### Chat view
 
-A session can show as a chat, as on the phone. With **Chat view** on (in **Settings** > **Sessions**), sessions start as a chat. With it off, they start as a terminal. Either way, the icon in the top bar switches a session between the two.
+A session can show as a chat, as on the phone. With **Chat view** on (in **Settings** > **Sessions**), sessions start as a chat. With it off, they start as a terminal. Either way, the two icons at the top right (chat and **</>**) switch a session between the two.
 
 - You see your messages and the replies of Claude. Claude's tool calls and its notes as it works do not show. Scroll up for earlier messages.
 - A reply taller than the chat shows from its start: read down. **↓** (bottom right) goes to the end.
@@ -282,7 +282,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - While a goal (`/goal`) is on, **◎ Goal:** and its condition show above the box. Each check that finds it not met yet shows a short line with the reason. **Goal met** or **Goal cleared** shows when it ends.
 - Replies show as formatted text: paragraphs, lists, headings, tables, quotes, rules, struck-out text, and code.
 - The text follows **Font size** in **Settings** > **Sessions** (on the phone, a little larger).
-- Click the icon at the top (next to the Terminal icon) to switch a session between its chat and its terminal, also with **Chat view** off. Shelf remembers the choice for each session. **Chat view** sets where the other sessions start.
+- Click the chat icon or **</>** at the top right (the one shown is lit) to switch a session between its chat and its terminal, also with **Chat view** off. Shelf remembers the choice for each session. **Chat view** sets where the other sessions start.
 - The terminal of the session continues to run under the chat.
 - If Claude asks something that has no choices to show as buttons, the session shows its terminal until you answer.
 
@@ -418,7 +418,7 @@ The page on the phone has these parts:
 | **‹** | Goes back to the session list. |
 | Chat | A session opens as a chat: your messages, and Claude's replies. Claude's tool calls and its notes as it works do not show. A side question (`/btw`) shows as a card with its answer and **Close**. Scroll up for earlier messages. A reply taller than the screen shows from its start; **↓** goes to the end. Important events (for example **Goal set**, **Interrupted**, errors) show as colored lines. A message that waits for Claude shows **Queued**, with **Send now** (give it to Claude at once) and **Edit** (back into the box). While Claude works, **Working ·** and its current step show (for example, **Working · Edit phone.html**). Touch it to see the steps since your last message. When only background work runs (agents, shells, scheduled jobs), **Working in the background…** shows. When you stop Claude with ■, the line says **Interrupted** until your next message. When Claude asks a question, its choices show as buttons. For a question with several answers, touch the choices to tick them, then touch **Submit** (or **Next**). A wide table scrolls sideways. |
 | Chat box | Type or dictate, then touch **↑**. Type `/` for buttons of commands (for example `/compact`). After `/clear` the chat shows the new conversation. While Claude works and the box is empty, **■** stops Claude. While Claude asks a question, text that you send goes instead of an answer. The photo icon, or a photo pasted into the box, adds it to your next message: it shows above the box as a small picture (touch × to remove it). |
-| **>_** (at the top right) | Shows the terminal. In the terminal, the chat icon shows the chat again. The phone remembers which one you used last. |
+| Chat and **</>** (at the top right) | Show the chat or the terminal; the one shown is lit. The phone remembers which one you used last. |
 | **A−**, **A+** | Change the font size of the terminal. |
 | Terminal | Touch it to show the keyboard, then type or dictate at Claude's prompt. The keyboard's return key sends. |
 | Key bar | One row: the photo icon, **Esc** (stop Claude, or cancel), **↑** and **↓** (move through Claude's choices), **↵** (Enter: picks the choice that Claude marks), **⇧Tab** (change the mode), and **^C**. |
@@ -647,7 +647,6 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 | Sidebar | Folders start | Open or Collapsed. |
 | Sidebar | Sort folders | Most recent or Manual. With Manual, drag a folder name to move it. |
 | Colors | Theme, Background, Text | Graphite, Slate, Dark, or your own colors. |
-| Colors | See-through | How much of the desktop shows behind the new-session page and the Cockpit: 0% to 40%, 12% by default. |
 | Phone access | | Refer to [Phone access](#phone-access). |
 
 ## Updates
