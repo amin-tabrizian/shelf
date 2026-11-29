@@ -3388,15 +3388,18 @@ function pushText(id, st) {
   }
   return "";
 }
-// Not while you are in Shelf: its page open on a phone, or a Shelf window in front on the Mac in use (input in the
-// last 2 minutes).
+// Not while you are in Shelf: its page in front on a phone, or a Shelf window in front on the Mac in use (input in
+// the last 2 minutes). Why not, or "".
 function inShelf() {
-  if ([...phone.conns].some((c) => c.visible)) return true;
-  try { return !!BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 120; } catch { return false; }
+  if ([...phone.conns].some((c) => c.visible)) return "Shelf is in front on a phone";
+  try { if (BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 120) return "Shelf is in use on the Mac"; } catch {}
+  return "";
 }
 async function pushNotify(id, st, title) {
   pushKeys();
-  if (!state.push.subs.length || inShelf()) return;
+  if (!state.push.subs.length) return;
+  const why = inShelf();
+  if (why) return phoneLog(`push: not sent (${st} for ${id}): ${why}`);
   const msg = { id, title: String(title || "Shelf").slice(0, 80), body: pushText(id, st) || (st === "input" ? "Needs your input" : "Finished") };
   for (const sub of [...state.push.subs]) {
     const code = await pushSend(sub, msg);
@@ -3404,8 +3407,9 @@ async function pushNotify(id, st, title) {
     if (code === 404 || code === 410) pushRemove(sub.endpoint);
   }
 }
-// From the windows' reports (status-report): a session that changes to done or input, and stays so PUSH_WAIT.
-// (Not at the first report: those that were so before Shelf started.)
+// From the windows' reports (status-report): a session that asks (input), or finishes: done, or idle right after
+// working (one on a window's screen, or open on a phone, is seen, so not done: it still notifies when you are not
+// in Shelf), and stays so PUSH_WAIT. (Not at the first report: those that were so before Shelf started.)
 const pushWas = new Map(), pushTimers = new Map(); // id -> status last reported; id -> its wait
 function pushWatch(m) {
   for (const [id, v] of Object.entries(m)) {
@@ -3414,10 +3418,11 @@ function pushWatch(m) {
     pushWas.set(id, st);
     clearTimeout(pushTimers.get(id));
     pushTimers.delete(id);
-    if (was === undefined || (st !== "done" && st !== "input")) continue;
+    const kind = st === "input" ? "input" : st === "done" || (st === "idle" && (was === "working" || was === "background")) ? "done" : "";
+    if (was === undefined || !kind) continue;
     pushTimers.set(id, setTimeout(() => {
       pushTimers.delete(id);
-      if (pushWas.get(id) === st) pushNotify(id, st, v[4]).catch(() => {});
+      if (pushWas.get(id) === st) pushNotify(id, kind, v[4]).catch(() => {});
     }, PUSH_WAIT));
   }
 }
