@@ -828,3 +828,5 @@ header .btn.ico { width: 28px; height: 28px; padding: 0; display: flex; align-it
 .view-seg .seg-opt { width: 30px; height: 26px; padding: 0; justify-content: center; border: 0; border-radius: 7px; background: none; color: var(--dim); cursor: pointer; }
 .view-seg .seg-opt.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 14%, transparent); }
 .view-seg .seg-opt:not(.on):hover { color: var(--fg); }
+/* Over the new-session page and the Cockpit (see-through), the top bar is as see-through as the page. */
+body.see-through:has(#home:not(.hidden), #cockpit:not(.hidden)) header { background: color-mix(in srgb, var(--bg) var(--page-solid, 88%), transparent); }

@@ -5814,6 +5814,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.409.0", items: [
+    "The top bar over the new-session page and the Cockpit is see-through as the page (no dark band).",
+  ] },
   { v: "1.408.0", items: [
     "A cleaner look: the sidebar and top bar in the system font, larger icons of one size and one style, the top bar in the page's color with a thin line under it, and more room between turns in the chat.",
     "Chat view: the chat and </> icons at the top right switch between the chat and the terminal (as in Claude's app). On the phone too.",
