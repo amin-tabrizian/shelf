@@ -104,6 +104,19 @@
   #sheet .row .check { color: #4f8ff7; font-size: 16px; }
   #sheet .row.danger { color: #f0a0a0; }
   .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* (press and hold: the menu, not iOS's) */
+  /* A session's row, swiped to the left: Stop (a running one) and Delete under it; all the way: Delete. */
+  .swipe { position: relative; overflow: hidden; border-radius: 10px; }
+  .swipe > .row { position: relative; background: var(--bg); touch-action: pan-y; }
+  .swipe > .row:active { background: #2e2e2e; }
+  .swipe.anim > .row { transition: transform .25s ease; }
+  .swipe.anim .acts { transition: width .25s ease; }
+  .swipe.gone { transition: height .2s ease; }
+  .acts { position: absolute; top: 0; right: 0; bottom: 0; width: 0; display: flex; }
+  .acts button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; white-space: nowrap;
+    font: 600 14px -apple-system, system-ui, sans-serif; color: #fff; transition: flex-grow .15s ease; }
+  .acts .stop { background: #5c5c61; }
+  .acts .del { background: #d8453b; }
+  .acts.full .stop { flex-grow: 0; }
   .empty { color: var(--dim); padding: 24px 12px; text-align: center; font-size: 14px; line-height: 1.5; }
   #term { flex: 1; min-height: 0; padding: 4px 2px 0 4px; overflow: hidden; }
   /* One row of the keys Claude needs that a phone keyboard lacks; it scrolls sideways if the screen is narrow. */
@@ -430,7 +443,7 @@ function onMessage(m) {
   else if (m.t === "photo") photoSent(m);
   else if (m.t === "new") made(m);
   else if (m.t === "cleared") { if (cur && cur.id === m.old) { cur.id = m.id; chat.items = []; chat.from = -1; chat.start = 0; chat.loaded = false; chat.busy = false; chat.pending = []; chat.unqueued.clear(); scr.sig = ""; renderChat(true); pollChat(); } } // (/clear: the new conversation)
-  else if (m.t === "done") { if (m.error) note(m.error); askList(); }
+  else if (m.t === "done") { if (m.error) { note(m.error); deleting.clear(); } askList(); }
   else if (m.t === "chat") gotChat(m);
   else if (m.t === "mode") gotMode(m);
   else if (m.t === "search") gotSearch(m);
@@ -584,8 +597,83 @@ function sessionRow(r, cls) {
   row.addEventListener("touchmove", cancel, { passive: true });
   row.addEventListener("touchend", cancel);
   row.addEventListener("contextmenu", (e) => { e.preventDefault(); cancel(); sessionMenu(r); });
-  return row;
+  return swipeRow(r, row);
 }
+// A session's row swiped to the left: Stop (a running one) and Delete under it, as in iOS's Mail; swiped all the way:
+// Delete. One row is open at a time: a touch anywhere else closes it. Delete asks first, as on the Mac (see
+// deleteSession in renderer.js), and the row goes at once. The list keeps a row open when it comes again, and comes
+// only after a swipe ends.
+const ACT_W = 76; // (px: each button)
+let swiped = null; // the open row: { id, wrap, close }
+let swiping = false, listLater = null, closedAt = 0; // (closedAt: a touch closed the open row; that touch opens nothing)
+const deleting = new Set(); // deleted here: not shown while the list still has them
+function deleteSession(r, wrap) {
+  if (!confirm(r.bot ? `Delete the bot "${r.title}"?\n\nIts conversations, folder, files and memory are removed for good.`
+    : `Delete "${r.title || "(no name)"}"?\n\nIts conversation is removed for good.`)) return false;
+  deleting.add(r.id);
+  send({ t: "do", id: r.id, op: "delete" });
+  if (!wrap) { if (lastList) showList(lastList); return true; }
+  wrap.style.height = wrap.offsetHeight + "px";
+  requestAnimationFrame(() => { wrap.classList.add("gone"); wrap.style.height = "0px"; });
+  return true;
+}
+function swipeRow(r, row) {
+  const wrap = el("div", "swipe"), acts = el("div", "acts");
+  const btn = (cls, label, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
+  if (r.status) acts.append(btn("stop", "Stop", () => { close(); send({ t: "do", id: r.id, op: "stop" }); }));
+  acts.append(btn("del", "Delete", () => { if (!deleteSession(r, wrap)) close(); }));
+  wrap.append(acts, row);
+  const W = ACT_W * acts.children.length;
+  let x = 0, full = false;
+  const put = (nx, anim) => {
+    x = nx;
+    wrap.classList.toggle("anim", !!anim);
+    row.style.transform = x ? `translateX(${x}px)` : "";
+    acts.style.width = -x + "px";
+  };
+  const setFull = (on) => { full = on; acts.classList.toggle("full", on); };
+  const close = () => { put(0, true); setFull(false); if (swiped?.wrap === wrap) swiped = null; };
+  if (swiped?.id === r.id) { put(-W); swiped = { id: r.id, wrap, close }; }
+  // Open, or just swiped: a touch on the row closes it (it does not open the session).
+  wrap.addEventListener("click", (e) => {
+    if (acts.contains(e.target) || (!x && Date.now() - Math.max(endedAt, closedAt) > 500)) return;
+    e.stopPropagation();
+    if (x) close();
+  }, true);
+  let x0 = 0, y0 = 0, from = 0, axis = "", endedAt = 0;
+  row.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; from = x; axis = "";
+  }, { passive: true });
+  row.addEventListener("touchmove", (e) => {
+    if (e.touches.length !== 1 || axis === "y") return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!axis) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { axis = "x"; swiping = true; }
+      else { if (Math.abs(dy) > 10) { axis = "y"; if (x) close(); } return; }
+    }
+    e.preventDefault(); // (not a scroll)
+    const w = wrap.offsetWidth, nx = Math.min(0, Math.max(-w, from + dx));
+    setFull(-nx > Math.max(W + 40, w * 0.6));
+    put(nx);
+  }, { passive: false });
+  const done = () => { swiping = false; if (listLater) { const m = listLater; listLater = null; showList(m); } };
+  const end = () => {
+    if (axis !== "x") return;
+    axis = ""; endedAt = Date.now();
+    if (full) { // all the way: Delete (the row stays out while the question shows)
+      put(-wrap.offsetWidth, true);
+      setTimeout(() => { if (!deleteSession(r, wrap)) close(); setTimeout(done, 300); }, 250);
+      return;
+    }
+    if (x < -W / 2) { put(-W, true); swiped = { id: r.id, wrap, close }; } else close();
+    setTimeout(done, 300);
+  };
+  row.addEventListener("touchend", end);
+  row.addEventListener("touchcancel", end);
+  return wrap;
+}
+document.addEventListener("touchstart", (e) => { if (swiped && !swiped.wrap.contains(e.target)) { swiped.close(); closedAt = Date.now(); } }, { passive: true, capture: true });
 // A session's menu (press and hold it in the list): as in the Mac's sidebar, the items that fit a phone.
 let held = false;
 function sessionMenu(r) {
@@ -601,16 +689,18 @@ function sessionMenu(r) {
     item(r.pinned ? "Unpin" : "Pin", () => doIt({ op: "pin" })),
     item("Rename", () => { const name = prompt("Name", r.title || ""); if (name !== null) doIt({ op: "rename", name }); }),
     ...(r.status ? [item("Stop session", () => { if (confirm(`Stop "${r.title}"?`)) doIt({ op: "stop" }); }, true)] : []),
-    item("Delete…", () => { if (confirm(r.bot ? `Delete the bot "${r.title}"?\n\nIts conversations, folder, files and memory are removed for good.` : `Delete "${r.title}"?\n\nIts conversation is removed for good.`)) doIt({ op: "delete" }); }, true));
+    item("Delete…", () => deleteSession(r), true));
   $("sheet").classList.remove("hidden");
 }
 function showList(m) {
+  if (swiping) { listLater = m; return; } // (after the swipe: see swipeRow)
   lastList = m;
   if (m.termFont) document.documentElement.style.setProperty("--chat-font", m.termFont + 3 + "px"); // (as Settings > Font size on the Mac)
   const box = $("rows"), top = box.scrollTop;
   if (m.error) { box.replaceChildren(el("div", "empty", m.error)); return; }
+  for (const id of deleting) if (!m.sessions.some((r) => r.id === id)) deleting.delete(id); // (gone now)
   // The kind the icons at the top choose: sessions (not chats or bots), bots, or chats.
-  m = { ...m, sessions: m.sessions.filter((r) => (mode === "chat" ? r.chat : mode === "bot" ? r.bot : !r.chat && !r.bot)) };
+  m = { ...m, sessions: m.sessions.filter((r) => !deleting.has(r.id) && (mode === "chat" ? r.chat : mode === "bot" ? r.bot : !r.chat && !r.bot)) };
   if (query) { // searching: one list of what matches, newest first
     const q = query.toLowerCase(), inText = found.q === query ? found.ids : new Set();
     const hits = m.sessions.filter((r) => (r.title || "").toLowerCase().includes(q) || (r.cwd || "").split("/").pop().toLowerCase().includes(q) || inText.has(String(r.id).split("::").pop()))

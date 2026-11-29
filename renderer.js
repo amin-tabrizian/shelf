@@ -218,15 +218,16 @@ async function deleteSession(s) {
     : `Delete "${s.title}"?\n\nIts conversation is removed for good.`)) return;
   await removeSession(s);
 }
-async function removeSession(s, again = true) { // again: list the sessions again after (once, for a folder: see deleteFolder)
+// gone: Shelf removes it already (deleted on the phone: see "delete" in main.js); this window only closes it.
+async function removeSession(s, again = true, gone = false) { // again: list the sessions again after (once, for a folder: see deleteFolder)
   const t = terms.get(s.id);
   if (t) t.stopped = true;
-  if (live[s.id]?.kept) await (s.host ? window.api.remoteStop(s.host, sidOf(s)) : window.api.localStop(s.id));
+  if (!gone && live[s.id]?.kept) await (s.host ? window.api.remoteStop(s.host, sidOf(s)) : window.api.localStop(s.id));
   if (t?.alive) {
     window.api.termKill(s.id);
     for (let i = 0; i < 30 && t.alive; i++) await new Promise((r) => setTimeout(r, 100));
   }
-  await window.api.deleteSession(s.host || "", s.id, s.chat || s.bot ? s.cwd : "");
+  if (!gone) await window.api.deleteSession(s.host || "", s.id, s.chat || s.bot ? s.cwd : "");
   pending = pending.filter((p) => p.id !== s.id);
   activeOrder = activeOrder.filter((x) => x !== s.id);
   const onScreen = split.includes(s.id), others = split.filter((k) => k !== s.id); // (read before removeLeaf empties it)
@@ -1827,6 +1828,7 @@ function takePhoneViews(ids) {
 }
 window.api.phoneViews().then(takePhoneViews);
 window.api.onPhoneViews(takePhoneViews);
+window.api.onSessionDeleted((id) => { const s = findSession(id); if (s) removeSession(s, true, true); });
 function unseenReply(id, info) {
   const at = info?.lastReply || 0;
   if (!seenLoaded || !at) return false;

@@ -134,6 +134,7 @@ contextBridge.exposeInMainWorld("api", {
   onLead: (fn) => ipcRenderer.on("lead", (_e, on) => fn(on)),
   onSeen: (fn) => ipcRenderer.on("seen", (_e, seen) => fn(seen)),
   onPhoneViews: (fn) => ipcRenderer.on("phone-views", (_e, ids) => fn(ids)),
+  onSessionDeleted: (fn) => ipcRenderer.on("session-deleted", (_e, id) => fn(id)),
   searchContent: call("search-content"),
   paneKey: call("pane-key"),
   cockpitAutoGet: call("cockpit-auto-get"),

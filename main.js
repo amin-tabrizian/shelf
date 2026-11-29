@@ -4258,9 +4258,11 @@ function phoneConn(ws) {
     if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "", row.id).catch(() => {});
     return chatSay((d) => terms.get(tk)?.proc.stdin.write(d), m.text, !!m.cancel); // (see chatSay)
   };
-  // A session's menu on the phone (press and hold it): Keep running, Pin, Rename, Stop session. As in a window's menu
-  // (see toggleKeepAlive and the Stop item in renderer.js): a running session in tmux switches in place between kept
-  // ("shelf-<id>") and not ("shelfx-<id>"); stopped, it is no longer kept.
+  // A session's menu on the phone (press and hold it): Keep running, Pin, Rename, Stop session, Delete; a swipe to the
+  // left on its row gives Stop and Delete too. As in a window's menu (see toggleKeepAlive and the Stop item in
+  // renderer.js): a running session in tmux switches in place between kept ("shelf-<id>") and not ("shelfx-<id>");
+  // stopped, it is no longer kept. Delete is as a window's (see removeSession there): stopped, then its conversation
+  // and Claude's other files for it removed for good (the page asks first).
   const act = async (m) => {
     const row = c.rows.get(String(m.id));
     if (!row) return { error: "Session not found. Refresh the list." };
@@ -4280,6 +4282,8 @@ function phoneConn(ws) {
       if (name && claudeNames.has(id)) state.nameCustom[id] = claudeNames.get(id); else delete state.nameCustom[id];
       if (name) claudeRenameLater(row, sid, name);
     } else if (m.op === "stop" || m.op === "delete") {
+      // Deleted: a window that has it open closes it first, so that it does not show it as ended.
+      if (m.op === "delete") for (const { win } of wins.values()) win.webContents.send("session-deleted", id);
       delete state.keepAlive[id];
       if (T) await run(`${T} kill-session -t shelf-${sid} 2>/dev/null; ${T} kill-session -t shelfx-${sid} 2>/dev/null; true`);
       const t = terms.get(id); // open in a window here without tmux
