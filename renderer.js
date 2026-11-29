@@ -1805,10 +1805,27 @@ function markSeen(id, at) {
   clearTimeout(seenTimer); // saved with Shelf's settings, so it survives a restart
   seenTimer = setTimeout(() => window.api.seenSet(Object.fromEntries(seenReply)), 1000);
 }
+// Sessions open on a phone page: on a screen too, so their replies are seen and they are not blue when Claude
+// finishes (one read on the phone stayed blue: it finished while not on this window's screen).
+let phoneViews = new Set();
+const lookedAt = (id) => onScreen(id) || phoneViews.has(id);
+function takePhoneViews(ids) {
+  phoneViews = new Set(Array.isArray(ids) ? ids : []);
+  for (const id of phoneViews) { // (as opening one here: see the "done" states cleared there)
+    if (extStatus.get(id) === "done") extStatus.set(id, "idle");
+    if (ckHold.get(id) === "done") ckHold.set(id, "idle");
+    const t = terms.get(id);
+    if (t?.status === "done") t.status = "idle";
+    if (live[id]?.lastReply) markSeen(id, live[id].lastReply);
+  }
+  if (phoneViews.size && !$("list").querySelector("input")) renderList();
+}
+window.api.phoneViews().then(takePhoneViews);
+window.api.onPhoneViews(takePhoneViews);
 function unseenReply(id, info) {
   const at = info?.lastReply || 0;
   if (!seenLoaded || !at) return false;
-  if (!seenReply.has(id) || onScreen(id)) { markSeen(id, at); return false; }
+  if (!seenReply.has(id) || lookedAt(id)) { markSeen(id, at); return false; }
   return at > seenReply.get(id);
 }
 
@@ -1878,7 +1895,10 @@ function applyLive() {
     const bg = !!(info.cron || info.tasks); // not a /goal: one set while Claude waits is not work (working shows as working)
     // Finished, not viewed yet, wins over background work: a cron run that printed results stays blue
     // until you open the session, even though its cron job is still scheduled.
-    if (now === "idle" && (before === "working" || before === "done" || (before === "background" && !bg) || unseenReply(id, info))) now = "done";
+    // (Open on a phone: seen there, its replies too.)
+    const onPhone = phoneViews.has(id);
+    if (onPhone) unseenReply(id, info);
+    if (now === "idle" && !onPhone && (before === "working" || before === "done" || (before === "background" && !bg) || unseenReply(id, info))) now = "done";
     else if (now === "idle" && bg) now = "background";
     if (now !== before) {
       extStatus.set(id, now);
@@ -1977,15 +1997,16 @@ function checkStatus(id) {
   // Claude's status file backs up what the screen shows. Needed for sessions reattached in tmux after a
   // restart, where the title (Claude's spinner) is not always passed on.
   const rl = live[id];
+  if (phoneViews.has(id)) unseenReply(id, rl); // (open on a phone: its replies seen there)
   // The title can keep a spinner after Claude stops. A spinner moves while Claude works, so when the
   // title has not changed for a while and Claude's status file says idle, the file wins.
   const staleTitle = rl?.status === "idle" && Date.now() - t.titleAt > STALE_TITLE_MS;
   if (dialogShown(t.term) || rl?.status === "waiting") now = "input";
   else if ((t.working && !staleTitle) || fileStatus(rl?.status) === "working") now = "working";
   // Finished, not viewed yet, wins over background work (see applyLive).
-  else if ((before === "working" || before === "done" || unseenReply(id, rl)) && !onScreen(id)) now = "done";
+  else if ((before === "working" || before === "done" || unseenReply(id, rl)) && !lookedAt(id)) now = "done";
   else if (fileStatus(rl?.status) === "background" || rl?.cron || rl?.tasks) now = "background";
-  else if (before === "background" && !onScreen(id)) now = "done"; // background work ended
+  else if (before === "background" && !lookedAt(id)) now = "done"; // background work ended
   else now = "idle";
   if (now === before) return;
   t.status = now;
