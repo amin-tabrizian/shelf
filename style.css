@@ -829,7 +829,10 @@ body.see-through:has(#home:not(.hidden), #cockpit:not(.hidden)) header { backgro
    each pane's bar has its own), smaller in a pane's bar. */
 #chat-btn { flex: none; margin-left: 4px; }
 header.split #chat-btn { display: none; }
-.pane-bar .view-seg { flex: none; margin-left: 8px; padding: 1px; }
-.pane-bar .view-seg .seg-opt { width: 26px; height: 22px; }
-.pane-bar .view-seg svg { width: 14px; height: 14px; }
+.pane-bar .view-seg { flex: none; margin-left: 6px; padding: 1px; gap: 1px; border-radius: 6px; }
+.pane-bar .view-seg .seg-opt { width: 20px; height: 18px; border-radius: 5px; } /* (as small as the bar's ✕) */
+.pane-bar .view-seg svg { width: 12px; height: 12px; }
 #top-bars .pane-bar .view-seg { -webkit-app-region: no-drag; }
+/* Side by side: a line between the last session's ✕ and the whole app's buttons (with a side panel open, its own
+   line is there already). */
+header.split:not(:has(#top-bars > .changes-head:not(.hidden))) .top-actions::before { content: ""; flex: none; width: 1px; height: 18px; margin-right: 2px; background: color-mix(in srgb, var(--fg) 18%, transparent); }

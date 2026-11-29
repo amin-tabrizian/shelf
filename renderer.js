@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.415.0", items: [
+    "Side by side: each session's chat and </> switch is as small as its ✕, and a line sets the last ✕ apart from the app's buttons.",
+  ] },
   { v: "1.414.0", items: [
     "The chat and </> switch is beside the session's name: in the top bar, and in each side-by-side session's own bar.",
   ] },
