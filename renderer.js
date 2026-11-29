@@ -5818,6 +5818,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.413.0", items: [
+    "Check for updates no longer says \"up to date\" right after a new release (GitHub's cached copy is skipped).",
+  ] },
   { v: "1.412.0", items: [
     "Top right: the session's chat or terminal switch, a thin line, then what is for the whole app (terminal panel, changes, Talk's microphone).",
   ] },

@@ -2860,7 +2860,8 @@ app.whenReady().then(() => setTimeout(removeOldUpdates, 60000)); // a minute: th
 const UPDATE_EVERY = 6 * 60 * 60 * 1000;
 const UPDATE_URL = "https://github.com/eghazisaeedi/shelf/releases/download/latest/Shelf.shelfupdate";
 let updateFound = null; // { version, text, from }
-const fetchUpdate = (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(60000) });
+// (a new address each time: GitHub's download link is cached for a while, and gave the version before)
+const fetchUpdate = (url) => fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { redirect: "follow", cache: "no-store", signal: AbortSignal.timeout(60000) });
 async function checkUpdates(manual = false) {
   const url = UPDATE_URL;
   const say = (message, detail) => manual && dialog.showMessageBox(focusedWin(), { type: "info", message, detail, buttons: ["OK"] });
