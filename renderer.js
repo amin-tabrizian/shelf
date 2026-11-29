@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.418.0", items: [
+    "The chat and </> switch of a session alone is now really at the right of the top bar.",
+  ] },
   { v: "1.417.0", items: [
     "Talk: a dot circles the microphone while the voice works (it thinks, or waits for Claude's answer). On the phone too.",
     "Talk follows the session you select, also side by side or in another workspace, within a second; asked which session is open, it checks.",
@@ -6687,7 +6690,7 @@ const cvSegShow = (b, id) => { const chat = cvOn(id); for (const o of b.children
   const b = cvSeg(() => activeId);
   b.id = "chat-btn";
   b.classList.add("hidden", "no-drag");
-  $("subtitle").after(b);
+  document.querySelector("#topbar > .spacer").after(b); // (after the free room: at the right of the session's part of the bar)
 }
 // The top bar's chat/terminal icon: with Chat view on, for a session open here. It shows what a click switches to.
 function cvButton() {

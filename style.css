@@ -832,7 +832,7 @@ body.see-through:has(#home:not(.hidden), #cockpit:not(.hidden)) header { backgro
 #sidebar .row, #sidebar .nav-item { font-size: 14px; }
 /* The chat or terminal switch beside the session's name: in the top bar (none there while sessions are side by side:
    each pane's bar has its own), smaller in a pane's bar. */
-#chat-btn { flex: none; margin-left: auto; } /* (at the right of the session's part of the bar, before the app's buttons) */
+#chat-btn { flex: none; } /* (after the bar's spacer: at the right of the session's part, before the app's buttons) */
 header.split #chat-btn { display: none; }
 .pane-bar .view-seg { flex: none; margin-left: 6px; padding: 1px; gap: 1px; border-radius: 6px; }
 .pane-bar .view-seg .seg-opt { width: 20px; height: 18px; border-radius: 5px; } /* (as small as the bar's ✕) */
