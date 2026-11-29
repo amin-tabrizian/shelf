@@ -3,10 +3,6 @@
 @font-face { font-family: "SF Mono"; font-weight: 400; font-style: italic; src: url("file:///System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-RegularItalic.otf"); }
 @font-face { font-family: "SF Mono"; font-weight: 700; font-style: normal; src: url("file:///System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-Bold.otf"); }
 @font-face { font-family: "SF Mono"; font-weight: 700; font-style: italic; src: url("file:///System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-BoldItalic.otf"); }
-/* Anthropic Sans and Serif come with the Claude desktop app; without it the system font is used. */
-@font-face { font-family: "Anthropic Sans"; font-weight: 100 900; font-style: normal; src: url("file:///Applications/Claude.app/Contents/Resources/fonts/AnthropicSans-Romans-Variable-25x258.ttf"); }
-@font-face { font-family: "Anthropic Sans"; font-weight: 100 900; font-style: italic; src: url("file:///Applications/Claude.app/Contents/Resources/fonts/AnthropicSans-Italics-Variable-25x258.ttf"); }
-@font-face { font-family: "Anthropic Serif"; font-weight: 100 900; font-style: normal; src: url("file:///Applications/Claude.app/Contents/Resources/fonts/AnthropicSerif-Romans-Variable-25x258.ttf"); }
 
 :root {
   --bg: #151515;
@@ -49,8 +45,7 @@
   --accent: var(--logo-1);
   --green: var(--sage-hi);
   --red: var(--rose-hi);
-  --font: "Anthropic Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  --serif: "Anthropic Serif", Georgia, serif;
+  --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; /* the system font everywhere, as on the phone */
   --mono: "SF Mono", Menlo, monospace;
 }
 
@@ -281,14 +276,14 @@ body.see-through header, body.see-through .sidebar-top { background: color-mix(i
 /* ---------- home (new session): looks like a terminal ---------- */
 /* The block starts at a fixed height (about where it sat centered), not centered: switching Session and Quick, which
    have different numbers of lines, leaves the logo and name in place. */
-#home { flex: 1; display: flex; align-items: flex-start; padding: max(24px, calc(50vh - 150px)) 24px 24px 9%; font: var(--term-font, 13px)/1.6 var(--mono); color: #cccccc; overflow-y: auto; }
+#home { flex: 1; display: flex; align-items: flex-start; padding: max(24px, calc(50vh - 150px)) 24px 24px 9%; font: var(--term-font, 14px)/1.6 var(--mono); color: #cccccc; overflow-y: auto; }
 .tty { width: min(860px, 100%); display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
 /* The dotted backdrop of the new-session page (see homeDots in renderer.js): behind everything, never in the way. */
 #home { position: relative; }
 #home-dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 .tty-head { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
 .tty-logo { flex: none; }
-.tty-art { margin: 0; font: var(--term-font, 13px)/1 var(--mono); color: var(--accent); white-space: pre; }
+.tty-art { margin: 0; font: var(--term-font, 14px)/1 var(--mono); color: var(--accent); white-space: pre; }
 .tty-dim { color: #5f5f5f; }
 .tty-ctx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .tty-who { color: var(--logo-1); }
@@ -761,14 +756,14 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg blockquote { margin: 4px 0; padding: 2px 10px; border-left: 3px solid #3a3a3a; color: var(--dim); }
 .cv-msg hr { border: 0; border-top: 1px solid #2b2b2b; margin: 8px 0; }
 /* The chat view follows Settings > Sessions > Font size (--term-font): the text at that size, the rest around it. */
-.term .cv { font-size: var(--term-font, 13px); }
-.cv-bar textarea { font-size: calc(var(--term-font, 13px) + 1px); }
-.cv-msg code { font-size: calc(var(--term-font, 13px) + .5px); }
-.cv-msg pre { font-size: var(--term-font, 13px); }
-.cv-msg:not(.me) table { font-size: var(--term-font, 13px); }
-.cv-ev { font-size: calc(var(--term-font, 13px) + .5px); }
-.cv-working, .cv-goal { font-size: var(--term-font, 13px); } /* (the chat's text is 1 px bigger than the setting: these follow it) */
-.cv-steps { font-size: calc(var(--term-font, 13px) - .5px); }
+.term .cv { font-size: var(--term-font, 14px); }
+.cv-bar textarea { font-size: var(--term-font, 14px); }
+.cv-msg code { font-size: calc(var(--term-font, 14px) - .5px); }
+.cv-msg pre { font-size: calc(var(--term-font, 14px) - 1px); }
+.cv-msg:not(.me) table { font-size: calc(var(--term-font, 14px) - 1px); }
+.cv-ev { font-size: calc(var(--term-font, 14px) - .5px); }
+.cv-working, .cv-goal { font-size: calc(var(--term-font, 14px) - 1px); }
+.cv-steps { font-size: calc(var(--term-font, 14px) - 1.5px); }
 .cv-menu button:disabled { cursor: default; }
 .cv-menu button:disabled:hover { background: none; }
 
@@ -791,7 +786,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg.me { margin-top: 18px; }
 .cv-msg.me:first-child { margin-top: 0; }
 .cv-msg:not(.me) { line-height: 1.65; }
-.term .cv { font-size: calc(var(--term-font, 13px) + 1px); } /* 14 px at the default size */
+.term .cv { font-size: var(--term-font, 14px); } /* the size in Settings > Sessions > Font size */
 .row { padding: 8px 10px; }
 .group-head { padding: 18px 10px 6px; }
 /* Quieter controls: dimmer until the pointer is there. */
@@ -802,8 +797,6 @@ body.resizing .xterm { pointer-events: none; }
 .group-sep { opacity: .5; }
 /* A see-through sidebar (macOS's blur under it). */
 body.see-through #sidebar { background: linear-gradient(transparent 0 44px, color-mix(in srgb, var(--side-bg) 72%, transparent) 44px); }
-/* The sidebar and the top bar in the system font (as Claude's sidebar); the chat keeps Anthropic Sans. */
-#sidebar, header { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
 /* Top icons: bigger, with room between them. */
 .sidebar-top { gap: 6px; padding: 0 12px; }
 .sidebar-top .top-tag { gap: 8px; }
@@ -830,3 +823,5 @@ header .btn.ico { width: 28px; height: 28px; padding: 0; display: flex; align-it
 .view-seg .seg-opt:not(.on):hover { color: var(--fg); }
 /* Over the new-session page and the Cockpit (see-through), the top bar is as see-through as the page. */
 body.see-through:has(#home:not(.hidden), #cockpit:not(.hidden)) header { background: color-mix(in srgb, var(--bg) var(--page-solid, 88%), transparent); }
+/* The sidebar's sessions and folders at the size in Settings (14 px by default, as Claude's); its headings and notes stay smaller. */
+#sidebar .row, #sidebar .nav-item { font-size: var(--term-font, 14px); } /* (the size in Settings) */

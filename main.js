@@ -2233,7 +2233,7 @@ ipcMain.handle("scroll-speed-get", () => scrollSpeed());
 ipcMain.handle("scroll-speed-set", (_e, n) => { state.scrollSpeed = Math.min(10, Math.max(1, Math.round(Number(n) || 3))); saveState(); return state.scrollSpeed; });
 // The text size of sessions, chats and the new-session page (Settings > Sessions): every window follows at once.
 const TERM_FONT_SIZES = [11, 12, 13, 14, 15, 16, 17, 18];
-const termFont = () => (TERM_FONT_SIZES.includes(Number(state.termFont)) ? Number(state.termFont) : 13);
+const termFont = () => (TERM_FONT_SIZES.includes(Number(state.termFont)) ? Number(state.termFont) : 14);
 ipcMain.handle("term-font-get", () => termFont());
 // How see-through the new-session page and the Cockpit are: 28% of the desktop's blur shows (no longer a setting).
 const pageClear = () => 28;

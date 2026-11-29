@@ -639,7 +639,7 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 | Section | Setting | Function |
 |---|---|---|
 | Workspaces | | Refer to [Workspaces](#workspaces). |
-| Sessions | Font size | 11 px to 18 px, for sessions, chats, and the new-session page. |
+| Sessions | Font size | 11 px to 18 px (14 px by default), for sessions, chats, the sidebar, and the new-session page. |
 | Sessions | Chat view | Off at first. On: sessions show as a chat. Refer to [Chat view](#chat-view). |
 | Sessions | Cockpit: update each one when it finishes work | Refer to [Summaries](#summaries). |
 | Sessions | Claude fullscreen rendering | On: the mouse wheel moves the view of Claude, and there is no scroll bar. Off: the terminal keeps the history and has a scroll bar. Applies to sessions that start after the change. |

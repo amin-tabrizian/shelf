@@ -3695,7 +3695,7 @@ function newShell(s) {
   const el = document.createElement("div");
   el.className = "shell";
   $("shells").append(el);
-  const term = new Terminal({ fontFamily: '"SF Mono", Menlo, monospace', fontSize: 13, lineHeight: 1.15, cursorBlink: true,
+  const term = new Terminal({ fontFamily: '"SF Mono", Menlo, monospace', fontSize: 14, lineHeight: 1.15, cursorBlink: true,
     allowProposedApi: true, scrollback: 10000, macOptionIsMeta: true, macOptionClickForcesSelection: true, theme: THEME });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -5814,6 +5814,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.410.0", items: [
+    "The system font everywhere (as on the phone and on every Mac), no longer Anthropic Sans from the Claude app.",
+    "Font size (Settings > Sessions) is 14 px by default, and the chat and the sidebar's sessions use it too.",
+  ] },
   { v: "1.409.0", items: [
     "The top bar over the new-session page and the Cockpit is see-through as the page (no dark band).",
   ] },
@@ -6558,7 +6562,6 @@ setTimeout(() => window.api.whatsNew().then((r) => r && showWhatsNew(r.since, r.
 (async () => {
   // Load the terminal font before any terminal measures its character size.
   await Promise.all(["13px", "bold 13px"].map((f) => document.fonts.load(`${f} "SF Mono"`).catch(() => null)));
-  document.fonts.load('15px "Anthropic Sans"').catch(() => null);
   const roots = await window.api.getRoots();
   $("roots").textContent = roots.length ? "Folders: " + roots.join(", ") : "";
   $("roots").classList.toggle("hidden", !roots.length);

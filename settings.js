@@ -313,7 +313,7 @@ async function load() {
   showFolderView();
   $("cockpit-auto").checked = await window.api.cockpitAutoGet().catch(() => false);
   $("chat-view").checked = await window.api.chatViewGet().catch(() => false);
-  $("term-font").value = await window.api.termFontGet().catch(() => 13); // (a Shelf not restarted since: the rest still loads)
+  $("term-font").value = await window.api.termFontGet().catch(() => 14); // (a Shelf not restarted since: the rest still loads)
   $("fullscreen").checked = await window.api.fullscreenGet();
   $("speed-row").classList.toggle("hidden", !$("fullscreen").checked);
   $("scroll-speed").value = await window.api.scrollSpeedGet();
