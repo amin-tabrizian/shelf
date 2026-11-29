@@ -255,7 +255,7 @@ Each chat runs in a different empty folder. Use a chat for a short question.
 
 ### Chat view
 
-A session can show as a chat, as on the phone. With **Chat view** on (in **Settings** > **Sessions**), sessions start as a chat. With it off, they start as a terminal. Either way, the two icons at the top right (chat and **</>**) switch a session between the two.
+A session can show as a chat, as on the phone. With **Chat view** on (in **Settings** > **Sessions**), sessions start as a chat. With it off, they start as a terminal. Either way, the two icons beside the session's name (chat and **</>**) switch a session between the two. With sessions side by side, each one's bar has its own.
 
 - You see your messages and the replies of Claude. Claude's tool calls and its notes as it works do not show. Scroll up for earlier messages.
 - A reply taller than the chat shows from its start: read down. **↓** (bottom right) goes to the end.
@@ -282,7 +282,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - While a goal (`/goal`) is on, **◎ Goal:** and its condition show above the box. Each check that finds it not met yet shows a short line with the reason. **Goal met** or **Goal cleared** shows when it ends.
 - Replies show as formatted text: paragraphs, lists, headings, tables, quotes, rules, struck-out text, and code.
 - The text follows **Chat font size** in **Settings** > **Sessions** (the phone has its own size).
-- Click the chat icon or **</>** at the top right (the one shown is lit) to switch a session between its chat and its terminal, also with **Chat view** off. Shelf remembers the choice for each session. **Chat view** sets where the other sessions start.
+- Click the chat icon or **</>** beside the session's name (the one shown is lit) to switch a session between its chat and its terminal, also with **Chat view** off. Shelf remembers the choice for each session. **Chat view** sets where the other sessions start.
 - The terminal of the session continues to run under the chat.
 - If Claude asks something that has no choices to show as buttons, the session shows its terminal until you answer.
 

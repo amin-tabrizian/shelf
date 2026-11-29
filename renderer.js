@@ -1520,7 +1520,8 @@ function makeTerm(id, cwd, hostName) {
   const barClose = el("span", "x", "✕");
   barClose.title = "Remove from side by side (the session keeps running)";
   barClose.onclick = (e) => { e.stopPropagation(); closePane(id); };
-  bar.append(barLabel, barClose);
+  const barSeg = cvSeg(() => [...terms].find(([, x]) => x.el === host)?.[0]); // (its id now: /clear gives it a new one)
+  bar.append(barLabel, barSeg, barClose);
   host.prepend(bar);
   // In the top bar (see placeTopBars) the bar is outside the pane: a click there focuses the pane too. A click on the
   // focused pane's title renames it, like the title in the top bar.
@@ -1567,7 +1568,7 @@ function makeTerm(id, cwd, hostName) {
     movePane(from, id, z === "drop-top" || z === "drop-bottom" ? "col" : "row", z === "drop-left" || z === "drop-top");
   });
   host.addEventListener("mousedown", () => { if (split.includes(id) && id !== activeId) openSession(id); });
-  const t = { term, fit, search, el: host, bar: barLabel, alive: false, cwd, host: hostName, status: "idle", working: false, titleAt: 0, gl: null, loadGl };
+  const t = { term, fit, search, el: host, bar: barLabel, seg: barSeg, alive: false, cwd, host: hostName, status: "idle", working: false, titleAt: 0, gl: null, loadGl };
   loadGl();
   t.rekey = (nid) => { id = nid; }; // /clear: the terminal goes on as the new session (see followClear)
   term.onTitleChange((title) => {
@@ -5818,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.414.0", items: [
+    "The chat and </> switch is beside the session's name: in the top bar, and in each side-by-side session's own bar.",
+  ] },
   { v: "1.413.0", items: [
     "Check for updates no longer says \"up to date\" right after a new release (GitHub's cached copy is skipped).",
   ] },
@@ -6641,31 +6645,38 @@ window.api.onChatView((on) => { cvSetting = on; cvShow(); if (activeId && !cvFoc
 var CV_CHAT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5c3.3 0 6 2.1 6 4.8s-2.7 4.8-6 4.8c-.7 0-1.4-.1-2-.3L3 13.3l.8-2.6C2.7 9.8 2 8.6 2 7.3 2 4.6 4.7 2.5 8 2.5z"/></svg>';
 var CV_CODE_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9 3 7 13"/></svg>';
 var CV_TERM_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4 4 4-4 4"/><path d="M8.5 12.5H13"/></svg>';
-// Two icons side by side, as Claude's app: the chat and the terminal (</>); the one shown is lit, a click on the other switches.
-{
-  const b = el("span", "seg view-seg hidden");
-  b.id = "chat-btn";
-  const opt = (view, icon, title) => {
+// Two icons side by side, as Claude's app: the chat and the terminal (</>); the one shown is lit, a click on the other
+// switches. Beside a session's name: in the top bar (the session in front), and in each side-by-side pane's bar.
+function cvSetView(id, view) {
+  if (!id || !terms.has(id) || cvOn(id) === (view === "chat")) return;
+  if (view === (cvSetting ? "chat" : "term")) delete cvPick[id]; else cvPick[id] = view; // (as the setting: no choice of its own)
+  const keys = Object.keys(cvPick);
+  for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete cvPick[k];
+  try { localStorage.setItem("chatViewPick", JSON.stringify(cvPick)); } catch {}
+  cvShow();
+  if (id === activeId && !cvFocus(id)) terms.get(id)?.term.focus();
+}
+function cvSeg(idOf) {
+  const b = el("span", "seg view-seg");
+  for (const [view, icon, title] of [["chat", CV_CHAT_ICON, "Chat"], ["term", CV_CODE_ICON, "Terminal"]]) {
     const o = el("button", "seg-opt");
     o.dataset.view = view;
     o.innerHTML = icon;
     o.title = title;
     o.setAttribute("aria-label", title);
-    o.onclick = (e) => { e.stopPropagation(); if (activeId && terms.has(activeId) && cvOn(activeId) !== (view === "chat")) b.onclick(); };
-    return o;
-  };
-  b.append(opt("chat", CV_CHAT_ICON, "Chat"), opt("term", CV_CODE_ICON, "Terminal"));
-  b.onclick = () => {
-    if (!activeId || !terms.has(activeId)) return;
-    const next = cvOn(activeId) ? "term" : "chat";
-    if (next === (cvSetting ? "chat" : "term")) delete cvPick[activeId]; else cvPick[activeId] = next; // (as the setting: no choice of its own)
-    const keys = Object.keys(cvPick);
-    for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete cvPick[k];
-    try { localStorage.setItem("chatViewPick", JSON.stringify(cvPick)); } catch {}
-    cvShow();
-    if (!cvFocus(activeId)) terms.get(activeId)?.term.focus();
-  };
-  $("top-sep").before(b); // (left of the line: this session's)
+    o.onmousedown = (e) => e.stopPropagation(); // (in a pane's bar: not a drag, nor a click that focuses or renames)
+    o.onclick = (e) => { e.stopPropagation(); cvSetView(idOf(), view); };
+    b.append(o);
+  }
+  b.draggable = false;
+  return b;
+}
+const cvSegShow = (b, id) => { const chat = cvOn(id); for (const o of b.children) o.classList.toggle("on", (o.dataset.view === "chat") === chat); };
+{
+  const b = cvSeg(() => activeId);
+  b.id = "chat-btn";
+  b.classList.add("hidden", "no-drag");
+  $("subtitle").after(b);
 }
 // The top bar's chat/terminal icon: with Chat view on, for a session open here. It shows what a click switches to.
 function cvButton() {
@@ -6674,8 +6685,7 @@ function cvButton() {
   const on = !!activeId && terms.has(activeId); // (with Chat view off too: a session can be shown as a chat)
   b.classList.toggle("hidden", !on);
   if (!on) return;
-  const chat = cvOn(activeId);
-  for (const o of b.children) o.classList.toggle("on", (o.dataset.view === "chat") === chat);
+  cvSegShow(b, activeId);
 }
 // Each session: its view as the setting says; a chat view made the first time it shows.
 function cvShow() {
@@ -6684,6 +6694,7 @@ function cvShow() {
     t.el.classList.toggle("chat-on", on);
     if (on && !t.cv) cvMake(id, t);
     if (on && t.el.classList.contains("show")) { cvRender(t, true); cvPoll(id, t); }
+    if (t.seg) cvSegShow(t.seg, id); // (its pane's bar)
   }
   cvButton();
 }
