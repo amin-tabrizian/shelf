@@ -141,7 +141,9 @@
   .msg:not(.me) .h { margin: .9em 0 .3em; font-weight: 600; color: var(--sand-hi); }
   .msg:not(.me) .h:first-child { margin-top: 0; }
   .msg:not(.me) table { border-collapse: collapse; margin: .2em 0 .7em; font-size: 13px; display: block; overflow-x: auto; }
-  .msg:not(.me) :is(th, td) { border: 1px solid #2e2e2e; padding: 4px 8px; text-align: left; vertical-align: top; }
+  /* (Words stay whole in a cell: with .msg's "anywhere", a column could be as narrow as one letter, "Wher|e". A table
+     wider than the screen scrolls.) */
+  .msg:not(.me) :is(th, td) { border: 1px solid #2e2e2e; padding: 4px 8px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   .msg:not(.me) th { background: #1f1f1f; font-weight: 600; }
   .msg b { color: #dddddd; }
   .msg b.h { color: var(--sand-hi); }
