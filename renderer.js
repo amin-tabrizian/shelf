@@ -1754,7 +1754,7 @@ setInterval(() => {
   for (const id of new Set([...Object.keys(live), ...terms.keys()])) {
     if (id.startsWith("phone:")) continue;
     const st = statusOf(id);
-    if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id), byId.get(id)?.title || ""];
+    if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id), byId.get(id)?.title || "", live[id]?.lastReply || 0]; // (last: when Claude last wrote, for a notification after a reply too quick to be seen working)
   }
   const sig = JSON.stringify(m);
   if (sig !== statusSent) { statusSent = sig; window.api.statusReport(m); }
@@ -5819,6 +5819,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.421.0", items: [
+    "Phone notifications: a quick reply (a second or two) notifies too, about 15 s after it; before, it waited until the session turned blue.",
+    "Phone notifications: Shelf's phone log says when one is planned, held back, or sent.",
+  ] },
   { v: "1.420.0", items: [
     "Phone: Settings (⚙) has only Notifications; the test notification is gone.",
   ] },

@@ -3418,20 +3418,26 @@ async function pushNotify(id, st, title) {
 // From the windows' reports (status-report): a session that asks (input), or finishes: done, or idle or background
 // right after working (one on a window's screen, or open on a phone, is seen, so not done: it still notifies when
 // you are not in Shelf), and stays so PUSH_WAIT. (Not at the first report: those that were so before Shelf started.)
-const pushWas = new Map(), pushTimers = new Map(); // id -> status last reported; id -> its wait
+const pushWas = new Map(), pushTimers = new Map(), pushReply = new Map(); // id -> status last reported; id -> its wait; id -> when Claude last wrote
 function pushWatch(m) {
+  const subs = isMap(state.push) && Array.isArray(state.push.subs) && state.push.subs.length; // (logged only with a phone to tell)
   for (const [id, v] of Object.entries(m)) {
     const st = Array.isArray(v) ? v[0] : "", was = pushWas.get(id);
-    if (st === was) continue;
+    // A new reply while it is not working: done too (a turn of a second or two is never seen working).
+    const reply = Array.isArray(v) ? Number(v[5]) || 0 : 0, before = pushReply.get(id);
+    pushReply.set(id, reply);
+    const replied = before !== undefined && reply > before && st !== "working" && st !== "input";
+    if (st === was && !(replied && !pushTimers.has(id))) continue;
     pushWas.set(id, st);
-    clearTimeout(pushTimers.get(id));
-    pushTimers.delete(id);
+    const had = st !== was && pushTimers.has(id);
+    if (st !== was) { clearTimeout(pushTimers.get(id)); pushTimers.delete(id); }
     const kind = st === "input" ? "input" : st === "done" || (st === "idle" && (was === "working" || was === "background")) ||
-      (st === "background" && was === "working") ? "done" : ""; // (background: its prompt free again, with shells or agents it started still running)
-    if (was === undefined || !kind) continue;
+      (st === "background" && was === "working") || replied ? "done" : ""; // (background: its prompt free again, with shells or agents it started still running)
+    if (subs && (had || kind)) phoneLog(`push: ${id} ${was || "(first)"} -> ${st}${replied ? " (new reply)" : ""}${had ? ", wait cancelled" : ""}${kind && was !== undefined ? `, ${kind} in ${PUSH_WAIT / 1000} s` : ""}`);
+    if (was === undefined || !kind || pushTimers.has(id)) continue;
     pushTimers.set(id, setTimeout(() => {
       pushTimers.delete(id);
-      if (pushWas.get(id) === st) pushNotify(id, kind, v[4]).catch(() => {});
+      if (pushWas.get(id) === st) pushNotify(id, kind, v[4]).catch((e) => phoneLog(`push: ${kind} for ${id} failed: ${e.message || e}`));
     }, PUSH_WAIT));
   }
 }
