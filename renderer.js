@@ -1745,11 +1745,11 @@ function bgLabel(id) {
 // What this window shows for each session, for the phone page (see shownStatus in main.js): sent when it changes.
 let statusSent = "";
 setInterval(() => {
-  const m = {};
+  const m = {}, byId = new Map(allSessions().map((s) => [s.id, s])); // (title: for a notification on the phone)
   for (const id of new Set([...Object.keys(live), ...terms.keys()])) {
     if (id.startsWith("phone:")) continue;
     const st = statusOf(id);
-    if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id)];
+    if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id), byId.get(id)?.title || ""];
   }
   const sig = JSON.stringify(m);
   if (sig !== statusSent) { statusSent = sig; window.api.statusReport(m); }
