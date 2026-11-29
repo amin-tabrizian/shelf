@@ -2737,7 +2737,7 @@ function seenUpTo(id, at) {
 const shownBy = new Map(); // webContents id -> session ids on screen there
 // What each window shows for its sessions (id -> [status, done with background work]): the phone page shows the same.
 const winStatus = new Map(); // webContents id -> that map
-ipcMain.on("status-report", (e, m) => { if (isMap(m)) winStatus.set(e.sender.id, m); });
+ipcMain.on("status-report", (e, m) => { if (isMap(m)) { winStatus.set(e.sender.id, m); pushWatch(m); } });
 const shownStatus = (id) => {
   for (const [wc, m] of winStatus) if (wins.has(wc) && Object.prototype.hasOwnProperty.call(m, id)) return m[id];
   return null;
@@ -3210,7 +3210,7 @@ function phoneServe(o) {
       const nonce = crypto.randomBytes(16).toString("base64");
       res.writeHead(200, { ...SAFE, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
         "Content-Security-Policy": `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; ` +
-          "connect-src 'self' ws: wss:; img-src 'self' data: blob:; font-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+          "connect-src 'self' ws: wss:; img-src 'self' data: blob:; font-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       return res.end(head ? "" : o.page().replace(/<script>/g, `<script nonce="${nonce}">`));
     }
     const f = Object.prototype.hasOwnProperty.call(o.files, url) ? o.files[url] : null;
@@ -3265,12 +3265,184 @@ const PHONE_FILES = {
   "/apple-touch-icon.png": [path.join(app.getPath("userData"), "shelf-icon-full.png"), "image/png"],
   // The page's manifest (written by phoneStart, from PHONE_MANIFEST).
   "/manifest.json": [path.join(app.getPath("userData"), "phone-manifest.json"), "application/manifest+json"],
+  // Notifications: the page's service worker (written by phoneStart, from PHONE_SW; see pushNotify).
+  "/sw.js": [path.join(app.getPath("userData"), "phone-sw.js"), "text/javascript; charset=utf-8"],
 };
 // The page as an app on the Home Screen: its scope is Shelf's own address, so iOS opens a link to another one in its
 // own browser over the app, with Done to come back (without it, a link opened over Shelf with no way back).
 const PHONE_MANIFEST = JSON.stringify({ name: "Shelf", short_name: "Shelf", start_url: "./", scope: "./", display: "standalone",
   background_color: "#151515", theme_color: "#151515", icons: [{ src: "icon.png", sizes: "1024x1024", type: "image/png" }] });
 const phoneHostTmux = new Map(); // host -> false when its last listing found no tmux there
+
+// Notifications on the phone (Web Push) while its page is not open: a session finished (blue), or Claude asks you
+// something (needs input). Title: the session's name; text: Claude's own words, one line (its last reply, or what it
+// asks). The page subscribes with its bell; Shelf keeps the subscriptions and its own key (VAPID, RFC 8292) in its
+// state, and encrypts each message for its phone (RFC 8291): the push service (Apple's, for an iPhone) cannot read
+// it. Messages go only to the push services' own addresses (PUSH_HOSTS).
+const PUSH_HOSTS = /^(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.notify\.windows\.com)$/;
+const PUSH_WAIT = 15000; // a change must hold this long (looked at on the Mac, or answered, meanwhile: no message)
+const b64u = (b) => Buffer.from(b).toString("base64url");
+const unb64u = (s) => Buffer.from(String(s || ""), "base64url");
+function pushKeys() {
+  if (!isMap(state.push)) state.push = {};
+  if (!Array.isArray(state.push.subs)) state.push.subs = [];
+  if (!isMap(state.push.jwk)) {
+    state.push.jwk = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" });
+    saveState();
+  }
+  const j = state.push.jwk;
+  return { jwk: j, pub: Buffer.concat([Buffer.from([4]), unb64u(j.x), unb64u(j.y)]) };
+}
+// RFC 8291 (aes128gcm, one record): text encrypted for one subscription (its p256dh key and auth secret). The salt
+// and the sender's key pair are new for each message (given here only by a test).
+function pushEncrypt(text, p256dh, auth, salt = crypto.randomBytes(16), ecdh = null) {
+  if (!ecdh) { ecdh = crypto.createECDH("prime256v1"); ecdh.generateKeys(); }
+  const ua = unb64u(p256dh), as = ecdh.getPublicKey(), hmac = (k, d) => crypto.createHmac("sha256", k).update(d).digest();
+  const prkKey = hmac(unb64u(auth), ecdh.computeSecret(ua));
+  const ikm = hmac(prkKey, Buffer.concat([Buffer.from("WebPush: info\0"), ua, as, Buffer.from([1])]));
+  const prk = hmac(salt, ikm);
+  const cek = hmac(prk, Buffer.from("Content-Encoding: aes128gcm\0\x01")).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.from("Content-Encoding: nonce\0\x01")).subarray(0, 12);
+  const c = crypto.createCipheriv("aes-128-gcm", cek, nonce);
+  const body = Buffer.concat([c.update(Buffer.concat([Buffer.from(text), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const rs = Buffer.alloc(4);
+  rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([as.length]), as, body]);
+}
+// RFC 8292: who sends (a token signed with Shelf's key, for the push service at that address, 12 hours).
+function pushVapid(endpoint, k) {
+  const enc = (o) => b64u(JSON.stringify(o));
+  const data = enc({ typ: "JWT", alg: "ES256" }) + "." + enc({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: "https://github.com/eghazisaeedi/shelf" });
+  const sig = crypto.sign("sha256", Buffer.from(data), { key: crypto.createPrivateKey({ key: k.jwk, format: "jwk" }), dsaEncoding: "ieee-p1363" });
+  return `vapid t=${data}.${b64u(sig)}, k=${b64u(k.pub)}`;
+}
+// One message to one subscription: the push service's answer (201: taken; 404, 410: the subscription is gone), 0 for none.
+function pushSend(sub, msg) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(sub.endpoint); } catch { return resolve(0); }
+    if (u.protocol !== "https:" || !PUSH_HOSTS.test(u.hostname)) return resolve(0);
+    const k = pushKeys(), data = pushEncrypt(JSON.stringify(msg), sub.keys.p256dh, sub.keys.auth);
+    const req = require("https").request(u, { method: "POST", timeout: 15000, headers: { "Content-Type": "application/octet-stream",
+      "Content-Encoding": "aes128gcm", "Content-Length": data.length, TTL: "86400", Urgency: "normal",
+      Topic: b64u(crypto.createHash("sha256").update(String(msg.id)).digest()).slice(0, 32), // (a newer one for the session replaces one not shown yet)
+      Authorization: pushVapid(sub.endpoint, k) } }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on("timeout", () => req.destroy());
+    req.on("error", () => resolve(0));
+    req.end(data);
+  });
+}
+// A subscription from the page (PushSubscription.toJSON()): kept when it is a push service's address with its keys.
+function pushAdd(sub) {
+  let u;
+  try { u = new URL(sub.endpoint); } catch { return false; }
+  const p = unb64u(sub.keys?.p256dh), a = unb64u(sub.keys?.auth);
+  if (u.protocol !== "https:" || !PUSH_HOSTS.test(u.hostname) || p.length !== 65 || a.length !== 16) return false;
+  pushKeys();
+  state.push.subs = [...state.push.subs.filter((s) => s.endpoint !== sub.endpoint), { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }].slice(-10);
+  saveState();
+  return true;
+}
+function pushRemove(endpoint) {
+  pushKeys();
+  const n = state.push.subs.length;
+  state.push.subs = state.push.subs.filter((s) => s.endpoint !== endpoint);
+  if (state.push.subs.length !== n) saveState();
+}
+// Claude's own words, one line, without Markdown's marks.
+function pushLine(t) {
+  const s = String(t || "").replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|__|`/g, "")
+    .replace(/^\s*(#+|[-*]|\d+\.)\s+/gm, "").replace(/\|/g, " ").replace(/\s+/g, " ").trim();
+  return s.length > 120 ? s.slice(0, 119).replace(/\s+\S*$/, "") + "…" : s;
+}
+// The text of a notification, from the end of the session's transcript (sessions on this Mac): its last reply
+// (done), or what it asks (input: a question, a plan, or the tool it wants to use). "" when not found.
+function pushText(id, st) {
+  if (id.includes("::")) return "";
+  let f = null;
+  for (const p of state.panels) { const c = localConfig(p), files = c && localSessionFiles(id, c); if (files) { f = files[0]; break; } }
+  if (!f) return "";
+  let tail;
+  try {
+    const fd = fs.openSync(f, "r"), size = fs.fstatSync(fd).size, n = Math.min(size, 400000), b = Buffer.alloc(n);
+    fs.readSync(fd, b, 0, n, size - n);
+    fs.closeSync(fd);
+    tail = b.toString("utf8").split("\n");
+  } catch { return ""; }
+  for (let i = tail.length - 1; i >= 0; i--) {
+    if (!tail[i].includes('"type":"assistant"')) continue;
+    let o;
+    try { o = JSON.parse(tail[i]); } catch { continue; }
+    const parts = Array.isArray(o.message?.content) ? o.message.content : [];
+    if (st === "input") {
+      const u = parts.findLast((x) => x.type === "tool_use");
+      if (!u) continue;
+      const a = isMap(u.input) ? u.input : {};
+      if (u.name === "AskUserQuestion") return pushLine(a.questions?.[0]?.question || "Asks you something");
+      if (u.name === "ExitPlanMode") return "Its plan is ready for you";
+      return pushLine(`Wants to use ${u.name}: ${a.description || a.command || a.file_path || a.url || ""}`);
+    }
+    const t = parts.filter((x) => x.type === "text").map((x) => x.text).join(" ");
+    if (t.trim()) return pushLine(t);
+  }
+  return "";
+}
+// Not while you are in Shelf: its page in front on a phone, or a Shelf window in front on the Mac in use (input in
+// the last 2 minutes). Why not, or "".
+function inShelf() {
+  if ([...phone.conns].some((c) => c.visible)) return "Shelf is in front on a phone";
+  try { if (BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 120) return "Shelf is in use on the Mac"; } catch {}
+  return "";
+}
+async function pushNotify(id, st, title) {
+  pushKeys();
+  if (!state.push.subs.length) return;
+  const why = inShelf();
+  if (why) return phoneLog(`push: not sent (${st} for ${id}): ${why}`);
+  const msg = { id, title: String(title || "Shelf").slice(0, 80), body: pushText(id, st) || (st === "input" ? "Needs your input" : "Finished") };
+  for (const sub of [...state.push.subs]) {
+    const code = await pushSend(sub, msg);
+    phoneLog(`push: ${st} for ${id}: ${code || "no answer"}`);
+    if (code === 404 || code === 410) pushRemove(sub.endpoint);
+  }
+}
+// From the windows' reports (status-report): a session that asks (input), or finishes: done, or idle or background
+// right after working (one on a window's screen, or open on a phone, is seen, so not done: it still notifies when
+// you are not in Shelf), and stays so PUSH_WAIT. (Not at the first report: those that were so before Shelf started.)
+const pushWas = new Map(), pushTimers = new Map(); // id -> status last reported; id -> its wait
+function pushWatch(m) {
+  for (const [id, v] of Object.entries(m)) {
+    const st = Array.isArray(v) ? v[0] : "", was = pushWas.get(id);
+    if (st === was) continue;
+    pushWas.set(id, st);
+    clearTimeout(pushTimers.get(id));
+    pushTimers.delete(id);
+    const kind = st === "input" ? "input" : st === "done" || (st === "idle" && (was === "working" || was === "background")) ||
+      (st === "background" && was === "working") ? "done" : ""; // (background: its prompt free again, with shells or agents it started still running)
+    if (was === undefined || !kind) continue;
+    pushTimers.set(id, setTimeout(() => {
+      pushTimers.delete(id);
+      if (pushWas.get(id) === st) pushNotify(id, kind, v[4]).catch(() => {});
+    }, PUSH_WAIT));
+  }
+}
+// The service worker: shows a message, and a touch on it opens the page (at its session, see openWanted in phone.html).
+const PHONE_SW = `"use strict";
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch {}
+  e.waitUntil(self.registration.showNotification(d.title || "Shelf", { body: d.body || "", tag: d.id || "shelf", data: { id: d.id || "" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const id = (e.notification.data && e.notification.data.id) || "";
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => {
+    if (all.length) { all[0].postMessage({ t: "open", id }); return all[0].focus(); }
+    return clients.openWindow("./" + (id ? "#open=" + encodeURIComponent(id) : ""));
+  }));
+});
+`;
 
 // Talk (Settings > Talk): a spoken conversation in a window of the app or on the phone page. It sends its microphone's sound;
 // Amazon Nova Sonic, a speech model of Amazon Bedrock, hears it, speaks, and uses Shelf through the tools below (see
@@ -3929,7 +4101,8 @@ function phoneConn(ws) {
     try { m = JSON.parse(text); } catch { return; }
     if (!isMap(m)) return;
     if (m.t === "hello") say({ t: "info", version: require("./package.json").version, mac: os.hostname().replace(/\.local$/, ""), colors: colors(), update: phoneUpdate(), talk: talkReady(),
-      panels: state.panels.map((p) => ({ id: p.id, name: p.name || "Default", mac: !!localConfig(p), hosts: hostsOf(p) })) });
+      panels: state.panels.map((p) => ({ id: p.id, name: p.name || "Default", mac: !!localConfig(p), hosts: hostsOf(p) })),
+      push: b64u(pushKeys().pub) }); // (push: Shelf's key, for the page's subscription: see pushNotify)
     else if (m.t === "list") list(m).catch(() => {});
     else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, panel: m.panel, host: m.host, ids: [] })); // (panel, host: the page takes only its own list's)
     else if (m.t === "open") open(m).catch(() => {});
@@ -3937,6 +4110,13 @@ function phoneConn(ws) {
     else if (m.t === "size") { const r = Math.round(Number(m.rows)), k = Math.round(Number(m.cols)); if (r >= 5 && r <= 300 && k >= 20 && k <= 500) terms.get(tk)?.proc.stdio[3].write(`${r} ${k}\n`); }
     else if (m.t === "close") stop();
     else if (m.t === "vis") { c.visible = !!m.on; tellPhoneViews(); } // (its page in front, or not: see phoneViewing)
+    else if (m.t === "push-sub") say({ t: "push", on: isMap(m.sub) && pushAdd(m.sub) });
+    else if (m.t === "push-unsub") { pushRemove(String(m.endpoint || "")); say({ t: "push", on: false }); }
+    else if (m.t === "push-test") { // (Settings > Send a test notification: to this phone only)
+      const sub = pushKeys() && state.push.subs.find((s) => s.endpoint === m.endpoint);
+      if (!sub) say({ t: "push-tested", code: 0 });
+      else pushSend(sub, { id: "", title: "Shelf", body: "Test: notifications from Shelf work." }).then((code) => { phoneLog(`push: test: ${code || "no answer"}`); say({ t: "push-tested", code }); });
+    }
     else if (m.t === "do") act(m).then((r) => say({ t: "done", ...(r || {}) }), (err) => say({ t: "done", error: String(err.message || err) }));
     else if (m.t === "new") create(m).catch((err) => say({ t: "new", error: String(err.message || err) }));
     else if (m.t === "update-install") phoneInstallUpdate().then((version) => say({ t: "updating", version }), (err) => say({ t: "done", error: String(err.message || err) }));
@@ -4496,6 +4676,7 @@ function phoneStart() {
   phone.port = state.phone.port;
   phone.wait = 5000;
   try { fs.writeFileSync(PHONE_FILES["/manifest.json"][0], PHONE_MANIFEST); } catch {}
+  try { fs.writeFileSync(PHONE_FILES["/sw.js"][0], PHONE_SW); } catch {}
   const s = phoneServe({ page: phonePage, files: PHONE_FILES, originOk: phoneOriginOk,
     onRefused: (o) => { phone.refused = o || "(none)"; },
     onSocket: (ws) => { if (phone.conns.size >= 8) return ws.close(); phoneConn(ws); } });
