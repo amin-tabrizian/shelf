@@ -3210,7 +3210,7 @@ function phoneServe(o) {
       const nonce = crypto.randomBytes(16).toString("base64");
       res.writeHead(200, { ...SAFE, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
         "Content-Security-Policy": `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; ` +
-          "connect-src 'self' ws: wss:; img-src 'self' data: blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+          "connect-src 'self' ws: wss:; img-src 'self' data: blob:; font-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       return res.end(head ? "" : o.page().replace(/<script>/g, `<script nonce="${nonce}">`));
     }
     const f = Object.prototype.hasOwnProperty.call(o.files, url) ? o.files[url] : null;
@@ -3263,7 +3263,13 @@ const PHONE_FILES = {
   // Shelf's icon, for the phone's home screen (Add to Home Screen): the full-square one (drawIcon), which iOS rounds.
   "/icon.png": [path.join(app.getPath("userData"), "shelf-icon-full.png"), "image/png"],
   "/apple-touch-icon.png": [path.join(app.getPath("userData"), "shelf-icon-full.png"), "image/png"],
+  // The page's manifest (written by phoneStart, from PHONE_MANIFEST).
+  "/manifest.json": [path.join(app.getPath("userData"), "phone-manifest.json"), "application/manifest+json"],
 };
+// The page as an app on the Home Screen: its scope is Shelf's own address, so iOS opens a link to another one in its
+// own browser over the app, with Done to come back (without it, a link opened over Shelf with no way back).
+const PHONE_MANIFEST = JSON.stringify({ name: "Shelf", short_name: "Shelf", start_url: "./", scope: "./", display: "standalone",
+  background_color: "#151515", theme_color: "#151515", icons: [{ src: "icon.png", sizes: "1024x1024", type: "image/png" }] });
 const phoneHostTmux = new Map(); // host -> false when its last listing found no tmux there
 
 // Talk (Settings > Talk): a spoken conversation in a window of the app or on the phone page. It sends its microphone's sound;
@@ -4489,6 +4495,7 @@ function phoneStart() {
   if (!state.phone.on) return;
   phone.port = state.phone.port;
   phone.wait = 5000;
+  try { fs.writeFileSync(PHONE_FILES["/manifest.json"][0], PHONE_MANIFEST); } catch {}
   const s = phoneServe({ page: phonePage, files: PHONE_FILES, originOk: phoneOriginOk,
     onRefused: (o) => { phone.refused = o || "(none)"; },
     onSocket: (ws) => { if (phone.conns.size >= 8) return ws.close(); phoneConn(ws); } });
