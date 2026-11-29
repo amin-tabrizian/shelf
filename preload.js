@@ -179,6 +179,7 @@ contextBridge.exposeInMainWorld("api", {
   talkAble: call("talk-able"),
   talkGet: call("talk-get"),
   talkSet: call("talk-set"),
+  talkBill: call("talk-bill"),
   talkMic: call("talk-mic"),
   talkSend: (m) => ipcRenderer.send("talk", m),
   onTalk: (fn) => ipcRenderer.on("talk-msg", (_e, m) => fn(m)),

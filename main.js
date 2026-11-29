@@ -4587,6 +4587,29 @@ ipcMain.handle("talk-able", () => talkReady());
 // Talk (see talkLib). talk-set returns the state as talk-get does; with "invalid" (why) when the values were refused.
 const talkInfo = () => ({ ...state.talk, has: !!talkLib() });
 ipcMain.handle("talk-get", () => talkInfo());
+// Talk's bill (Settings > Talk > Bill): what AWS billed for Nova Sonic in this month and the two before, from AWS Cost
+// Explorer with Talk's profile (see bill in talk.js). Cost Explorer is about a day behind, and AWS charges $0.01 for
+// each request, so Shelf asks it only on a click, and keeps the last bill to show again when Settings opens.
+// talk-bill(fresh): fresh, ask AWS now; else the last bill of this profile, or null. { months, asOf, profile } or
+// { error }.
+let talkBillLast = null;
+const monthStart = (d, add) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + add, 1)).toISOString().slice(0, 10);
+ipcMain.handle("talk-bill", async (_e, fresh) => {
+  const profile = state.talk.profile;
+  if (!fresh) return talkBillLast && talkBillLast.profile === profile ? talkBillLast : null;
+  const lib = talkLib();
+  if (!lib || !lib.bill) return { error: "This copy of Shelf has no Talk." };
+  const now = new Date();
+  try {
+    talkBillLast = { months: await lib.bill(profile, monthStart(now, -2), monthStart(now, 1)), asOf: now.toISOString(), profile };
+    return talkBillLast;
+  } catch (e) {
+    const name = String((e && e.name) || ""), msg = String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 300);
+    if (/Credential/i.test(name)) return { error: `No AWS credentials for ${profile ? `the profile "${profile}"` : "the default credentials of this Mac"}: ${msg}` };
+    if (/AccessDenied/i.test(name)) return { error: `${msg} (The role of Talk's AWS profile needs ce:GetCostAndUsage for the bill.)` };
+    return { error: msg };
+  }
+});
 ipcMain.handle("talk-set", (_e, v) => {
   const talk = talkSettings(v);
   if (talk.invalid) return { ...talkInfo(), invalid: talk.invalid };

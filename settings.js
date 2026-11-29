@@ -232,7 +232,7 @@ function showTalk(p, fill) {
   const msg = $("talk-msg");
   msg.textContent = talkErr || (!p.has ? "This copy of Shelf was built without Talk (the AWS SDK was not there at the build)."
     : "With Talk on, each Shelf window and the phone page have a microphone at the top: click or touch it, and speak. What you say goes to Amazon Bedrock in your AWS account, and AWS bills that account. " +
-      "The voice answers, opens a session by its name and gives your requests to Claude. The profile is one of your AWS config; its role needs only bedrock:InvokeModel on the model.");
+      "The voice answers, opens a session by its name and gives your requests to Claude. The profile is one of your AWS config; its role needs only bedrock:InvokeModel on the model, and ce:GetCostAndUsage for the bill.");
   msg.className = "s-sub" + (talkErr ? " s-warn" : "");
 }
 async function applyTalk() {
@@ -242,6 +242,50 @@ async function applyTalk() {
   return p;
 }
 $("talk-apply").onclick = applyTalk;
+
+// Talk's bill: what AWS billed for Nova Sonic, by month (see "talk-bill" in main.js). A click asks AWS (and costs
+// $0.01 there); the last bill shows again when Settings opens.
+// (Under a dollar, to a tenth of a cent: a month of talk is often a few cents.)
+const billMoney = (n) => (n === 0 ? "$0.00" : n < 0.001 ? "< $0.001" : n < 1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
+const billMonth = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+// "USE1-NovaSonic2.0-speech-output-tokens" -> "Nova Sonic 2.0 · speech output"
+function billUsage(t) {
+  const [model, ...kind] = t.replace(/^[A-Z]{2,4}\d-/, "").split("-");
+  const name = model.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2");
+  return [name, kind.filter((k) => k !== "tokens").join(" ")].filter(Boolean).join(" · ");
+}
+// 4.494 "1K tokens" -> "4,494 tokens"
+const billQty = (q, unit) => (/^1k tokens$/i.test(unit) ? `${Math.round(q * 1000).toLocaleString()} tokens` : `${+q.toFixed(3)} ${unit}`);
+function showBill(b) {
+  const out = $("talk-bill-out"), note = $("talk-bill-note");
+  out.replaceChildren();
+  out.className = "s-bill" + (b.error ? " s-warn" : "");
+  if (b.error) { out.textContent = b.error; note.textContent = ""; return; }
+  const table = document.createElement("table");
+  const row = (cls, left, right) => {
+    const tr = table.insertRow();
+    tr.className = cls;
+    tr.insertCell().textContent = left;
+    const c = tr.insertCell();
+    c.className = "s-amt";
+    c.textContent = right;
+  };
+  for (const m of b.months) {
+    row("s-month", billMonth(m.month) + (m.estimated ? " (so far)" : ""), billMoney(m.total));
+    if (!m.lines.length) row("s-line", "No Nova Sonic use billed", "");
+    for (const l of [...m.lines].sort((x, y) => y.cost - x.cost)) row("s-line", `${billUsage(l.type)} · ${billQty(l.qty, l.unit)}`, billMoney(l.cost));
+  }
+  out.append(table);
+  note.textContent = `From AWS Cost Explorer at ${new Date(b.asOf).toLocaleString()}. It is about a day behind; each check costs $0.01.`;
+}
+$("talk-bill").onclick = async () => {
+  const btn = $("talk-bill");
+  btn.disabled = true;
+  $("talk-bill-note").textContent = "Asking AWS…";
+  try { showBill(await window.api.talkBill(true)); } catch (e) { showBill({ error: String((e && e.message) || e) }); }
+  btn.disabled = false;
+};
+if (window.api.talkBill) window.api.talkBill(false).then((b) => b && showBill(b)).catch(() => {});
 
 $("save").onclick = async () => {
   // (a Shelf not restarted since Talk's card came has no talkSet: the rest still saves)
