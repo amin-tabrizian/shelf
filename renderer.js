@@ -5819,6 +5819,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.417.0", items: [
+    "Talk: a dot circles the microphone while the voice works (it thinks, or waits for Claude's answer). On the phone too.",
+    "Talk follows the session you select, also side by side or in another workspace, within a second; asked which session is open, it checks.",
+    "The chat and </> switch of a session alone is at the right of the top bar, before the app's buttons.",
+  ] },
   { v: "1.416.0", items: [
     "The new-session page and the Cockpit are solid, no longer see-through.",
   ] },
@@ -7501,7 +7506,8 @@ function voxShow() {
   b.classList.toggle("hidden", !vox.able);
   b.classList.toggle("on", vox.on);
   b.classList.toggle("wait", vox.wait);
-  b.title = vox.on || vox.wait ? "Stop talking" : "Talk";
+  b.classList.toggle("busy", vox.on && !!vox.busy); // (a dot circles it: the voice thinks, or waits for Claude's answer)
+  b.title = vox.on || vox.wait ? (vox.on && vox.busy ? "Working… (click to stop talking)" : "Stop talking") : "Talk";
 }
 // A line under the top, for some seconds: why a conversation did not start, or why it ended.
 function voxLine(text) {
@@ -7690,7 +7696,7 @@ function voxEnd() {
   for (const n of [vox.src, vox.node, vox.mute]) { try { if (n) n.disconnect(); } catch {} }
   if (vox.stream) for (const tr of vox.stream.getTracks()) { tr.onended = null; tr.stop(); }
   if (vox.ctx) vox.ctx.close().catch(() => {});
-  Object.assign(vox, { on: false, wait: false, ctx: null, stream: null, src: null, node: null, mute: null });
+  Object.assign(vox, { on: false, wait: false, busy: false, ctx: null, stream: null, src: null, node: null, mute: null });
   voxShow();
 }
 // Shelf's messages (see talkEngine in main.js): its answer to the microphone's click, the end of a conversation
@@ -7699,6 +7705,7 @@ function gotVox(m) {
   if (!m || typeof m !== "object") return;
   if (m.t === "ta") return voxPlay(m.d);
   if (m.t === "ti") return voxHush();
+  if (m.t === "tbusy") { vox.busy = !!m.on; return voxShow(); }
   // What the voice gives to Claude: in that session's chat at once, as a message sent from its box (see the box's submit).
   if (m.t === "tsaid") {
     const t = terms.get(String(m.id || "")), cv = t && t.cv;

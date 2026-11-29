@@ -3513,7 +3513,7 @@ const TALK_PROMPT =
   "1. A general question ('when was Amazon founded?', 'how is the weather?') is a request like any other: call the tool work with it, as in 2. Never answer it from your own knowledge, and never refuse it.\n" +
   "2. A question or a task of any kind, or an answer to a question you asked: call the tool work with the words the user said now. Only what the 'recent' messages or an answer you gave before already say, you can say yourself. Never say that you check, search or look at something without this call. If no session is open, never choose one yourself: call list_sessions, then ask the user which session, with up to five of the names.\n" +
   "3. The user names a session: call open_session. The user wants a new session: call new_session. After it, say only 'Okay' and its name. If the user gave a request before, call work with it now.\n" +
-  "4. A question about your work, while it runs or after it ('how is it going?', 'what are you doing?', 'where are you working?', 'are you done?'): call work_status, and answer the question in one short sentence.\n" +
+  "4. A question about your work, while it runs or after it ('how is it going?', 'what are you doing?', 'where are you working?', 'are you done?'): call work_status, and answer the question in one short sentence. 'Which session is open?' or 'which one do you see?': call list_sessions and say the name of the open one: the user can open another one by hand at any time, so never answer it from memory.\n" +
   "5. 'Wait', 'stop' or 'never mind': stop speaking and say 'Okay.' Call stop_work only when work runs and the user wants it to stop. A thought said out loud such as 'hmm, let me think', or noise: say nothing.\n" +
   "6. 'Say that again' or 'shorter': say it again from what you said before.\n" +
   "7. If you did not understand what the user said, ask the user to say it again. Never answer a question with only 'Okay'.\n" +
@@ -3685,6 +3685,14 @@ function talkEngine(h) {
   const waited = [];  // the requests Claude has, waited for now: { key (its text), id (its session), from (where its transcript ended then) }
   let starting = false;
   let speakUntil = 0; // about when the voice ends what it says now (its sound comes faster than it plays)
+  // Busy, for the microphone's sign (see "tbusy"): from the end of what the user said, or a tool's start, until the
+  // voice speaks (30 s at most); and while a request waits for Claude's answer.
+  let thinkUntil = 0, busySent = false, busyTimer = null;
+  const think = (on) => { thinkUntil = on ? Date.now() + 30000 : 0; busyCheck(); };
+  const busyCheck = () => {
+    const on = !!talk && (Date.now() < thinkUntil || waited.length > 0);
+    if (on !== busySent) { busySent = on; say({ t: "tbusy", on }); }
+  };
   // What was said, by both sides: the model's connection ends after some minutes, and the next one gets this, so that
   // the conversation goes on as one. The newest 24 turns.
   const turns = [];
@@ -3718,7 +3726,7 @@ function talkEngine(h) {
   // Until the voice is silent. (An answer that comes while it speaks is said many seconds late, or not at all.)
   const quiet = async () => { for (let i = 0; i < 600 && Date.now() < speakUntil + 400; i++) await pause(100); };
   const current = () => Promise.resolve().then(() => h.current()).catch(() => null);
-  const stop = (tell) => { const v = talk; if (v) talkLog("--- stop"); talk = null; gen++; turns.length = 0; clearInterval(openTimer); if (v) v.s.close(); if (tell) talkSay("off"); };
+  const stop = (tell) => { const v = talk; if (v) talkLog("--- stop"); talk = null; gen++; turns.length = 0; clearInterval(openTimer); clearInterval(busyTimer); thinkUntil = 0; busyCheck(); if (v) v.s.close(); if (tell) talkSay("off"); };
   const start = async (again = 0) => {
     if (talk) return talkSay("on");
     if (starting) return;
@@ -3740,15 +3748,18 @@ function talkEngine(h) {
         onTool: async (name, input) => {
           if (talk !== v) return { error: "The conversation ended." };
           talkLog(`tool: ${name} ${JSON.stringify(input)}`);
+          think(true);
           const r = await talkTool(name, isMap(input) ? input : {}, v), told = byHand;
           talkLog(`result: ${name} ${JSON.stringify(r)}`);
-          // (Not with an answer of work: the model then said the session's name and not the answer. The note of work's start tells it.)
-          if (!told || !isMap(r) || name === "open_session" || name === "new_session" || name === "work") return r;
+          if (!told || !isMap(r) || name === "open_session" || name === "new_session") return r;
           byHand = null;
-          return { ...r, openSession: told };
+          // (With work's result too, as the request went to that session; told not to say its name, else the model said
+          // the name and not the answer.)
+          return name === "work" ? { ...r, openSessionChanged: { ...told, note: "The user opened this session by hand before this request: it went there. Do not say its name unless asked." } } : { ...r, openSession: told };
         },
         onAudio: (d) => {
           if (talk !== v) return;
+          if (thinkUntil) think(false); // (it speaks: no longer thinking)
           speakUntil = Math.max(speakUntil, Date.now()) + (d.length * 0.75 / 48) * 1.3; // (base64 of 24 kHz, 16-bit sound: its length in ms; the page plays it slower, with longer pauses: see talkPlay in phone.html)
           say({ t: "ta", d });
         },
@@ -3758,6 +3769,7 @@ function talkEngine(h) {
           if (talk !== v) return;
           if (who === "thought") return talkLog(`thought, not played: ${text}`); // (its reasoning: see talkThought)
           heard(who, text);
+          if (who === "you" && String(text || "").trim()) think(true); // (the user said something: an answer comes)
           talkLog(`${who === "you" ? "heard" : "said"}: ${text}`);
           if (h.words) h.words(who, text); else if (process.env.SHELF_TALK_LOG) console.log(`talk ${who}: ${String(text).replace(/\s+/g, " ").trim()}`);
         },
@@ -3775,29 +3787,33 @@ function talkEngine(h) {
     } catch (e) { return talkSay("off", String(e.message || e)); }
     talk = v;
     talkSay("on");
+    clearInterval(busyTimer);
+    busyTimer = setInterval(busyCheck, 1000); // (a request's answer came; the 30 s ran out)
     talkLog(`--- ${again ? "connection " + (again + 1) : "start"}; open session: ${open ? open.title : "none"}`);
     openId = open ? open.id : null;
     followOpen();
   };
   // The session open at the place, as the model knows it. The user can open another one by hand while they talk (a
-  // touch on the list, a click in the sidebar): the model is then told, as its next request goes to that one. (Seen
-  // twice in a row: a session that is opening has no terminal for a moment.)
+  // touch on the list, a click in the sidebar or on a side-by-side session, another workspace): the model is then
+  // told, with its next tool's result. Looked at each second; none open is believed when seen twice in a row (a
+  // session that is opening has no terminal for a moment).
   let openId = null, openTimer = null, opening = false, byHand = null;
   const followOpen = () => {
     clearInterval(openTimer);
-    let seen;
+    let seen, asking = false;
     openTimer = setInterval(async () => {
-      if (!talk || opening) return;
-      const row = await current(), id = row ? row.id : null;
+      if (!talk || opening || asking) return;
+      asking = true; // (one question to the window at a time: an answer can take longer than a second)
+      const row = await current().finally(() => { asking = false; }), id = row ? row.id : null;
       if (!talk || opening || id === openId) { seen = undefined; return; }
-      if (seen !== id) { seen = id; return; }
+      if (!id && seen !== id) { seen = id; return; }
       const was = openId;
       openId = id;
       seen = undefined;
       // (Told with the next tool's result: a note of its own made the model say "Okay".)
       byHand = row ? { sessionNow: row.title, how: "The user opened it by hand. Work goes to it now.", recent: await talkRecent(row) }
         : was ? { sessionNow: null, how: "The user closed the session. No session is open now." } : null;
-    }, 2000);
+    }, 1000);
   };
   const talkTool = (name, input, v) => {
     if (name === "work") return talkAsk(String(input.request || ""), v);
