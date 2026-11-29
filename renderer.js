@@ -5793,6 +5793,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.406.0", items: [
+    "Phone terminal: dictated or predicted text on an iPhone no longer comes out twice.",
+  ] },
   { v: "1.405.0", items: [
     "Phone: a message is no longer lost without a word. Shelf confirms each one; one sent just after the page reconnected is sent again, and one with no answer shows \"Not sent\" (touch it to put it back in the box).",
   ] },
