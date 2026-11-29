@@ -106,7 +106,7 @@ A row can also show these symbols:
 
 The host list and the view buttons show the same dots. These dots are for the items that you do not see.
 A red dot on the host list shows that Shelf cannot connect to a host.
-Shelf does not send notifications. The dots give the status.
+On the Mac, Shelf does not send notifications: the dots give the status. The phone page can send them (refer to [Phone access](#phone-access)).
 
 ## Sessions
 
@@ -414,8 +414,9 @@ The page on the phone has these parts:
 | Search | The magnifier at the top. Type to see the sessions whose name or folder has the text. From 3 letters, Shelf also searches the conversations. Touch **✕** to close it. |
 | Workspace list | At the bottom. Shows only if you have more than one workspace. |
 | Machine list | At the bottom: This Mac and the hosts of the workspace. |
+| **⚙** | At the bottom, beside the machine list: **Notifications** (✓ when on) and **Send a test notification**. Refer to the notes below. |
 | **‹** | Goes back to the session list. |
-| Chat | A session opens as a chat: your messages, and Claude's replies. Claude's tool calls and its notes as it works do not show. A side question (`/btw`) shows as a card with its answer and **Close**. Scroll up for earlier messages. A reply taller than the screen shows from its start; **↓** goes to the end. Important events (for example **Goal set**, **Interrupted**, errors) show as colored lines. A message that waits for Claude shows **Queued**, with **Send now** (give it to Claude at once) and **Edit** (back into the box). While Claude works, **Working ·** and its current step show (for example, **Working · Edit phone.html**). Touch it to see the steps since your last message. When only background work runs (agents, shells, scheduled jobs), **Working in the background…** shows. When you stop Claude with ■, the line says **Interrupted** until your next message. When Claude asks a question, its choices show as buttons. |
+| Chat | A session opens as a chat: your messages, and Claude's replies. Claude's tool calls and its notes as it works do not show. A side question (`/btw`) shows as a card with its answer and **Close**. Scroll up for earlier messages. A reply taller than the screen shows from its start; **↓** goes to the end. Important events (for example **Goal set**, **Interrupted**, errors) show as colored lines. A message that waits for Claude shows **Queued**, with **Send now** (give it to Claude at once) and **Edit** (back into the box). While Claude works, **Working ·** and its current step show (for example, **Working · Edit phone.html**). Touch it to see the steps since your last message. When only background work runs (agents, shells, scheduled jobs), **Working in the background…** shows. When you stop Claude with ■, the line says **Interrupted** until your next message. When Claude asks a question, its choices show as buttons. For a question with several answers, touch the choices to tick them, then touch **Submit** (or **Next**). A wide table scrolls sideways. |
 | Chat box | Type or dictate, then touch **↑**. Type `/` for buttons of commands (for example `/compact`). After `/clear` the chat shows the new conversation. While Claude works and the box is empty, **■** stops Claude. While Claude asks a question, text that you send goes instead of an answer. The photo icon, or a photo pasted into the box, adds it to your next message: it shows above the box as a small picture (touch × to remove it). |
 | **>_** (at the top right) | Shows the terminal. In the terminal, the chat icon shows the chat again. The phone remembers which one you used last. |
 | **A−**, **A+** | Change the font size of the terminal. |
@@ -423,7 +424,9 @@ The page on the phone has these parts:
 | Key bar | One row: the photo icon, **Esc** (stop Claude, or cancel), **↑** and **↓** (move through Claude's choices), **↵** (Enter: picks the choice that Claude marks), **⇧Tab** (change the mode), and **^C**. |
 | Photo icon | Choose photos, or take one. Shelf saves each photo where the session runs and types its path at Claude's prompt. Add your words, then send. |
 
-- To open the page like an app, touch **Share** in Safari, then **Add to Home Screen**. The icon is the Shelf icon.
+- To open the page like an app, touch **Share** in Safari, then **Add to Home Screen**. The icon is the Shelf icon. In the app, a link opens in iOS's browser: touch **Done** to come back. If you added the icon before Shelf 1.407, remove it and add it again.
+- Notifications: open Shelf from its Home Screen icon, touch **⚙**, then **Notifications**, and allow them. Shelf then tells you when a session finishes or asks you something, while no Shelf page is in front on a phone and you do not use a Shelf window on the Mac. A notification shows the session's name and the start of Claude's reply or question. Touch it to open that session. Notifications come only from the Shelf app on a Mac, not from a server.
+- A session that you read on the phone is not blue afterwards.
 - To scroll, move a finger up or down on the terminal.
 - The page has the colors that you chose in **Settings** > **Colors**. When you change them, the page changes too.
 - The Mac must be awake, and Shelf must be open.

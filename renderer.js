@@ -5814,6 +5814,14 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.407.0", items: [
+    "Phone: notifications when a session finishes or asks you something (touch ⚙ at the bottom of the list; open Shelf from its Home Screen icon). By Amin Tabrizian.",
+    "Phone: questions with several answers have boxes to tick and a Submit button, and the \"Review your answers\" step shows.",
+    "Phone: words stay whole in a table's cells; a wide table scrolls.",
+    "Phone: a session read on the phone is no longer blue afterwards.",
+    "Phone: a link opens in iOS's browser, with Done to come back (remove the Home Screen icon and add it again).",
+    "Settings > Talk > Bill: what AWS billed for Nova Sonic, by month.",
+  ] },
   { v: "1.406.0", items: [
     "Phone terminal: dictated or predicted text on an iPhone no longer comes out twice.",
   ] },
