@@ -419,7 +419,6 @@ function onMessage(m) {
     showList(m);
     if (wanted && !m.error) { const id = wanted; wanted = ""; talkOpen(id); } // (a notification touched: its session)
   } else if (m.t === "push") pushState();
-  else if (m.t === "push-tested") { note(m.code === 201 ? "Test sent: it shows in a few seconds." : `The test was not sent (the push service answered ${m.code || "nothing"}).`); setTimeout(() => note(""), 5000); }
   else if (m.t === "data") { if (term) term.write(m.d.replace(/\u23fa\ufe0f?/g, "\u25cf")); } // ⏺ (before Claude's replies): iOS draws it as an emoji; ● instead
   else if (m.t === "exit") ended();
   else if (m.t === "photo") photoSent(m);
@@ -1820,8 +1819,7 @@ $("prefs").onclick = async () => {
   };
   const off = (label) => { const row = el("div", "row off"); row.append(el("span", "name", label)); return row; };
   $("sheet-box").replaceChildren(el("div", "group", "Settings"),
-    pushAble() ? item((pushOn ? "✓ " : "") + "Notifications", pushToggle) : off("Notifications: open Shelf from its Home Screen icon"),
-    ...(pushOn ? [item("Send a test notification", () => send({ t: "push-test", endpoint: pushEnd }))] : []));
+    pushAble() ? item((pushOn ? "✓ " : "") + "Notifications", pushToggle) : off("Notifications: open Shelf from its Home Screen icon"));
   $("sheet").classList.remove("hidden");
 };
 

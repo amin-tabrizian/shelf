@@ -4136,11 +4136,6 @@ function phoneConn(ws) {
     else if (m.t === "vis") { c.visible = !!m.on; tellPhoneViews(); } // (its page in front, or not: see phoneViewing)
     else if (m.t === "push-sub") say({ t: "push", on: isMap(m.sub) && pushAdd(m.sub) });
     else if (m.t === "push-unsub") { pushRemove(String(m.endpoint || "")); say({ t: "push", on: false }); }
-    else if (m.t === "push-test") { // (Settings > Send a test notification: to this phone only)
-      const sub = pushKeys() && state.push.subs.find((s) => s.endpoint === m.endpoint);
-      if (!sub) say({ t: "push-tested", code: 0 });
-      else pushSend(sub, { id: "", title: "Shelf", body: "Test: notifications from Shelf work." }).then((code) => { phoneLog(`push: test: ${code || "no answer"}`); say({ t: "push-tested", code }); });
-    }
     else if (m.t === "do") act(m).then((r) => say({ t: "done", ...(r || {}) }), (err) => say({ t: "done", error: String(err.message || err) }));
     else if (m.t === "new") create(m).catch((err) => say({ t: "new", error: String(err.message || err) }));
     else if (m.t === "update-install") phoneInstallUpdate().then((version) => say({ t: "updating", version }), (err) => say({ t: "done", error: String(err.message || err) }));

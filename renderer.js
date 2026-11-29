@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.420.0", items: [
+    "Phone: Settings (⚙) has only Notifications; the test notification is gone.",
+  ] },
   { v: "1.419.0", items: [
     "Talk: the microphone beats slowly while the voice works, instead of a circling dot. On the phone too.",
   ] },
