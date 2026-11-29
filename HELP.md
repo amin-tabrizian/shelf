@@ -462,7 +462,7 @@ To set up Talk:
 To use Talk:
 
 1. In a Shelf window, click the microphone at the top right. On the phone page, touch the microphone at the top. The first time, the Mac or the browser asks for access to the microphone.
-2. Speak. The microphone has a color while the conversation continues, it pulses while the voice speaks, and a small dot circles it while the voice works (it thinks, or waits for the answer of Claude). The chat of the session shows the requests and the answers.
+2. Speak. The microphone has a color while the conversation continues, it pulses while the voice speaks, and it beats slowly while the voice works (it thinks, or waits for the answer of Claude). The chat of the session shows the requests and the answers.
 3. Click or touch the microphone again to stop.
 
 - The role of the profile needs only the permission `bedrock:InvokeModel` for the model. For the bill (below), it also needs `ce:GetCostAndUsage`.

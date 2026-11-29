@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.419.0", items: [
+    "Talk: the microphone beats slowly while the voice works, instead of a circling dot. On the phone too.",
+  ] },
   { v: "1.418.0", items: [
     "The chat and </> switch of a session alone is now really at the right of the top bar.",
   ] },
@@ -7509,7 +7512,7 @@ function voxShow() {
   b.classList.toggle("hidden", !vox.able);
   b.classList.toggle("on", vox.on);
   b.classList.toggle("wait", vox.wait);
-  b.classList.toggle("busy", vox.on && !!vox.busy); // (a dot circles it: the voice thinks, or waits for Claude's answer)
+  b.classList.toggle("busy", vox.on && !!vox.busy); // (it beats slowly: the voice thinks, or waits for Claude's answer)
   b.title = vox.on || vox.wait ? (vox.on && vox.busy ? "Working… (click to stop talking)" : "Stop talking") : "Talk";
 }
 // A line under the top, for some seconds: why a conversation did not start, or why it ended.
