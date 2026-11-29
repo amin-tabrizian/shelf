@@ -462,7 +462,8 @@ To use Talk:
 2. Speak. The microphone has a color while the conversation continues, and it pulses while the voice speaks. The chat of the session shows the requests and the answers.
 3. Click or touch the microphone again to stop.
 
-- The role of the profile needs only the permission `bedrock:InvokeModel` for the model.
+- The role of the profile needs only the permission `bedrock:InvokeModel` for the model. For the bill (below), it also needs `ce:GetCostAndUsage`.
+- To see what AWS billed for the speech model, click **Get the bill** in **Settings** > **Talk**. Shelf shows the cost of each month (this month and the two months before), and the speech and text that make it. The bill comes from AWS Cost Explorer with the profile of Talk. Cost Explorer shows a cost approximately one day after the use, and AWS bills $0.01 for each request.
 - One conversation is for the full window or page. It continues when you go to a different session.
 - In a window, the conversation uses the microphone and the speakers of the Mac. If the Mac does not give access to the microphone, permit Shelf in **System Settings** > **Privacy & Security** > **Microphone**.
 - In a window, the voice cannot open a session that runs in a different window, a different Shelf, or a terminal. Shelf asks you before it opens such a session, so open it yourself.

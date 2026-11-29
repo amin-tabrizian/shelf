@@ -36,6 +36,46 @@ function forget() {
   clients.clear();
 }
 
+// What AWS billed for Nova Sonic (Settings > Talk > Bill), from AWS Cost Explorer, by month: from start (a month's
+// first day, "2026-09-01") to end (the first day after the last month). The role of the profile needs
+// ce:GetCostAndUsage. Cost Explorer cannot filter the usage types of one model, so it gives those of Amazon Bedrock,
+// and only Nova Sonic's (its speech and text tokens, in and out: "USE1-NovaSonic2.0-speech-input-tokens") are kept.
+// Returns [{ month: "2026-11", estimated (the month is not over), total, lines: [{ type, cost, qty, unit }] }], the
+// newest month first. Costs are in US dollars.
+async function bill(profile, start, end) {
+  const { CostExplorerClient, GetCostAndUsageCommand } = require("@aws-sdk/client-cost-explorer");
+  const { fromNodeProviderChain } = require("@aws-sdk/credential-providers");
+  // (Cost Explorer has one endpoint, in us-east-1, whatever the region of Talk.)
+  const ce = new CostExplorerClient({ region: "us-east-1", credentials: fromNodeProviderChain(profile ? { profile } : {}) });
+  const months = new Map();
+  try {
+    let token;
+    for (let page = 0; page < 5; page++) { // (a page has up to 2000 usage types: one is always enough)
+      const r = await ce.send(new GetCostAndUsageCommand({
+        TimePeriod: { Start: start, End: end }, Granularity: "MONTHLY", Metrics: ["UnblendedCost", "UsageQuantity"],
+        Filter: { Dimensions: { Key: "SERVICE", Values: ["Amazon Bedrock"] } }, GroupBy: [{ Type: "DIMENSION", Key: "USAGE_TYPE" }],
+        NextPageToken: token,
+      }));
+      for (const p of r.ResultsByTime || []) {
+        const month = String((p.TimePeriod && p.TimePeriod.Start) || "").slice(0, 7);
+        if (!months.has(month)) months.set(month, { month, estimated: !!p.Estimated, total: 0, lines: [] });
+        const m = months.get(month);
+        for (const g of p.Groups || []) {
+          const type = String((g.Keys && g.Keys[0]) || ""), cost = (g.Metrics && g.Metrics.UnblendedCost) || {}, qty = (g.Metrics && g.Metrics.UsageQuantity) || {};
+          if (!/sonic/i.test(type)) continue;
+          m.total += Number(cost.Amount) || 0;
+          m.lines.push({ type, cost: Number(cost.Amount) || 0, qty: Number(qty.Amount) || 0, unit: String(qty.Unit || "") });
+        }
+      }
+      token = r.NextPageToken;
+      if (!token) break;
+    }
+  } finally {
+    ce.destroy();
+  }
+  return [...months.values()].sort((a, b) => (a.month < b.month ? 1 : -1));
+}
+
 // One conversation. o:
 //   profile, region, model, voice   the account and the model (Settings)
 //   prompt                          what the model is told it is
@@ -181,4 +221,4 @@ function talkSession(o) {
   };
 }
 
-module.exports = { talkSession, forget };
+module.exports = { talkSession, forget, bill };
