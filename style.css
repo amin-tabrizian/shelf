@@ -825,3 +825,6 @@ header .btn.ico { width: 28px; height: 28px; padding: 0; display: flex; align-it
 body.see-through:has(#home:not(.hidden), #cockpit:not(.hidden)) header { background: color-mix(in srgb, var(--bg) var(--page-solid, 88%), transparent); }
 /* The sidebar's sessions and folders at 14 px (as Claude's); its headings and notes stay smaller. */
 #sidebar .row, #sidebar .nav-item { font-size: 14px; }
+/* Top right: this session's chat or terminal switch, a thin line, then the whole app's (terminal panel, changes, Talk). */
+.top-sep { flex: none; align-self: center; width: 1px; height: 18px; margin: 0 4px; background: color-mix(in srgb, var(--fg) 18%, transparent); }
+#chat-btn.hidden + .top-sep { display: none; }

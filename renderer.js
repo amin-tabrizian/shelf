@@ -5818,6 +5818,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.412.0", items: [
+    "Top right: the session's chat or terminal switch, a thin line, then what is for the whole app (terminal panel, changes, Talk's microphone).",
+  ] },
   { v: "1.411.0", items: [
     "Settings > Sessions: a font size for the terminal and one for the chat (14 px each by default). The sidebar's text is 14 px.",
   ] },
@@ -6659,7 +6662,7 @@ var CV_TERM_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" 
     cvShow();
     if (!cvFocus(activeId)) terms.get(activeId)?.term.focus();
   };
-  $("shell-btn").before(b);
+  $("top-sep").before(b); // (left of the line: this session's)
 }
 // The top bar's chat/terminal icon: with Chat view on, for a session open here. It shows what a click switches to.
 function cvButton() {
