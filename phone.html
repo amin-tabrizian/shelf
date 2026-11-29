@@ -359,7 +359,7 @@ function connect() {
   u.search = ""; u.hash = "";
   const s = new WebSocket(u.href);
   ws = s;
-  s.onopen = () => { tries = 0; note(""); send({ t: "hello" }); };
+  s.onopen = () => { tries = 0; note(""); send({ t: "hello" }); send({ t: "vis", on: !document.hidden }); };
   s.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMessage(m); };
   s.onclose = () => {
     if (ws !== s) return;
@@ -371,7 +371,10 @@ function connect() {
     setTimeout(() => { if (!ws) connect(); }, Math.min(500 * 2 ** tries, 8000));
   };
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !ws) { tries = 0; connect(); } });
+document.addEventListener("visibilitychange", () => {
+  if (ws && ws.readyState === 1) send({ t: "vis", on: !document.hidden }); // (in front or not: what it shows is seen only while in front)
+  if (!document.hidden && !ws) { tries = 0; connect(); }
+});
 
 function onMessage(m) {
   if (m.t === "colors") setColors(m);
