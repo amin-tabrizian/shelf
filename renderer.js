@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.416.0", items: [
+    "The new-session page and the Cockpit are solid, no longer see-through.",
+  ] },
   { v: "1.415.0", items: [
     "Side by side: each session's chat and </> switch is as small as its ✕, and a line sets the last ✕ apart from the app's buttons.",
   ] },

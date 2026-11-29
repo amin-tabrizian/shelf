@@ -2243,8 +2243,8 @@ ipcMain.handle("chat-font-set", (_e, n) => {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send("chat-font", chatFont());
   return chatFont();
 });
-// How see-through the new-session page and the Cockpit are: 28% of the desktop's blur shows (no longer a setting).
-const pageClear = () => 28;
+// How see-through the new-session page and the Cockpit are: not at all (solid, as the chat; no longer a setting).
+const pageClear = () => 0;
 ipcMain.on("page-clear-get", (e) => { e.returnValue = pageClear(); });
 ipcMain.handle("page-clear-set", (_e, n) => {
   state.pageClear = Math.min(40, Math.max(0, Math.round(Number(n)) || 0));
