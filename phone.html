@@ -196,6 +196,11 @@
   #ask button { min-height: 44px; padding: 8px 14px; font-size: 15px; background: #2a2a2a; border: 0; border-radius: 12px; color: #ececec; text-align: left; }
   #ask button .desc { display: block; font-size: 13px; font-weight: 400; opacity: .7; margin-top: 2px; }
   #ask button.first { background: color-mix(in srgb, var(--done) 80%, #000); color: #fff; font-weight: 600; }
+  #ask button.box { position: relative; padding-left: 46px; }
+  #ask button.box .tick { position: absolute; left: 14px; top: 11px; width: 20px; height: 20px; box-sizing: border-box; border: 1.5px solid #8a8a8a; border-radius: 6px; font-size: 14px; line-height: 17px; text-align: center; color: #fff; }
+  #ask button.box.on { background: color-mix(in srgb, var(--done) 28%, #2a2a2a); }
+  #ask button.box.on .tick { background: var(--done); border-color: var(--done); }
+  #ask .answer { font-size: 14px; color: #ececec; overflow-wrap: anywhere; }
   #chatbar { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px max(8px, calc(env(safe-area-inset-bottom) - 14px)); }
   body.kb #chatbar { padding-bottom: 8px; }
   #say { flex: 1; min-width: 0; height: 44px; max-height: 140px; font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #ececec; background: #212121; border: 0;
@@ -1290,10 +1295,22 @@ function screenNow() {
   const foot = lines.filter((l) => l.trim()).slice(-6); // (its last lines with text)
   for (const l of foot) { const m = /(?:⏵⏵|⏸|⏵)\s*([^·(]+?)\s+on\b/.exec(l); if (m) mode = m[1].trim(); }
   if (!mode && foot.some((l) => /\? for shortcuts/.test(l))) mode = "default mode";
-  const h = last.findLast((i) => /Esc to cancel/.test(lines[i])) ?? -1;
-  if (h < 0) return { working, mode, ask: null, compacting };
+  // (on a narrow screen the hint wraps: "Esc to" at the end of one line, "cancel" on the next)
+  let h = last.findLast((i) => /Esc to cancel/.test(lines[i] + " " + (lines[i + 1] || "").trim())) ?? -1;
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
+  // A form's last step, "Review your answers" (after its last question, or its Submit row): no hint under it; its
+  // choices ("1. Submit answers", "2. Cancel") are Claude's last lines, and the form's tabs ("✔ Submit") are above it.
+  let review = -1;
+  if (h < 0 && last.length) {
+    const end = last[last.length - 1], r = lines.findLastIndex((l) => /^\s*Review your answers\s*$/.test(l));
+    if (r > 0 && end - r < 40 && CHOICE.test(strip(lines[end])) && lines.slice(Math.max(0, r - 3), r).some((l) => /✔ Submit/.test(l))) { review = r; h = end + 1; }
+  }
+  if (h < 0) return { working, mode, ask: null, compacting };
+  // A question with many answers: its choices are boxes ("[ ]", "[✔]": a number toggles one), and a row under them,
+  // "Submit" (or "Next", in a form with more questions), goes on (as → does).
+  const BOX = /^\[([^\]])\]\s*/, GO = /^(?:[❯›>]\s*)?(Submit|Next)$/;
+  let go = "";
   let top = -1;
   for (let i = h - 1; i >= Math.max(0, h - 40); i--) { // up from the hint: its choices, back to 1.
     const m = CHOICE.exec(strip(lines[i]));
@@ -1301,20 +1318,35 @@ function screenNow() {
     // A choice wraps onto the lines under it (up to the next choice or an empty line).
     // The lines under a choice (to the next one, an empty line or a rule): its description, or the rest of a long one.
     const more = [];
-    for (let k = i + 1; k < h && strip(lines[k]) && !CHOICE.test(strip(lines[k])) && !/^[─━╌╍╰╯-]+$/.test(strip(lines[k])); k++) more.push(strip(lines[k]));
-    opts.unshift({ n: m[1], label: m[2], desc: more.join(" ") });
+    let k = i + 1;
+    for (; k < h && strip(lines[k]) && !CHOICE.test(strip(lines[k])) && !GO.test(strip(lines[k])) && !/^[─━╌╍╰╯-]+$/.test(strip(lines[k])); k++) more.push(strip(lines[k]));
+    if (k < h && GO.test(strip(lines[k]))) go = GO.exec(strip(lines[k]))[1];
+    const o = { n: m[1], label: m[2], desc: more.join(" ") }, b = BOX.exec(o.label);
+    if (b) { o.on = b[1] !== " "; o.label = o.label.slice(b[0].length); }
+    opts.unshift(o);
     top = i;
     if (m[1] === "1") break;
+  }
+  const many = opts.some((o) => "on" in o);
+  // The review: the answers (each "● question" and "→ answer" under it, maybe on more lines) under its title.
+  if (review >= 0) {
+    const answers = [];
+    for (let k = review + 1; k < top; k++) {
+      const x = strip(lines[k]);
+      if (!x) continue;
+      if (/^[●⚠]/.test(x) || !answers.length) answers.push(x.replace(/^●\s*/, "")); else answers[answers.length - 1] += " " + x;
+    }
+    return { working: false, mode, ask: { q: "Review your answers", detail: [], answers, opts: top >= 0 ? opts : [] } };
   }
   // The question: the lines above the choices, up to an empty line or the box's edge (3 at most).
   // The question: the lines above the choices (past empty lines right above them), up to an empty line or a rule.
   const q = [];
   let qi = top;
-  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔]/.test(x)) break; q.unshift(x); qi = i; }
+  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔←]/.test(x)) break; q.unshift(x); qi = i; }
   // "Type something." and "Chat about this" (a question's own way to answer in words): the box does that (text sent
   // while it asks goes instead of an answer).
   const shown = opts.filter((o) => !/^(type something|chat about this)\.?$/i.test(o.label));
-  return { working: false, mode, ask: { q: q.join(" "), detail: askDetail(lines, qi, q.join(" ")), opts: top >= 0 ? shown : [] } };
+  return { working: false, mode, ask: { q: q.join(" "), detail: askDetail(lines, qi, q.join(" ")), opts: top >= 0 ? shown : [], many, go: many ? go || "Submit" : "" } };
 }
 function readScreen() {
   if (!term || !chatMode || $("session").classList.contains("hidden")) return;
@@ -1331,8 +1363,16 @@ function readScreen() {
   a.classList.toggle("hidden", !s.ask);
   if (s.ask) {
     const btn = (label, cls, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
+    // Many answers: a box on each choice, filled when chosen (a touch toggles it); Submit or Next is the blue one.
+    const pick = (o, i) => {
+      const b = btn(o.label, s.ask.many ? (o.on ? "box on" : "box") : i ? "" : "first", () => send({ t: "in", d: o.n }));
+      if (s.ask.many) b.prepend(el("span", "tick", o.on ? "✓" : ""));
+      if (o.desc) b.append(el("span", "desc", o.desc));
+      return b;
+    };
     a.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "detail code" : "detail", d.t)), el("div", "q", s.ask.q || "Claude asks:"),
-      ...(s.ask.opts.length ? s.ask.opts.map((o, i) => { const b = btn(o.label, i ? "" : "first", () => send({ t: "in", d: o.n })); if (o.desc) b.append(el("span", "desc", o.desc)); return b; })
+      ...(s.ask.answers || []).map((t) => el("div", "answer", t)),
+      ...(s.ask.opts.length ? [...s.ask.opts.map(pick), ...(s.ask.go ? [btn(s.ask.go, "first", () => send({ t: "in", d: "\x1b[C" }))] : [])]
         : [btn("Show the terminal", "first", () => setView(false))]));
   }
   goIcon();
