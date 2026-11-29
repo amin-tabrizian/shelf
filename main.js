@@ -2714,6 +2714,26 @@ function markShown() {
   }
 }
 setInterval(markShown, 5000);
+setInterval(() => tellPhoneViews(), 5000);
+// The sessions open on a phone page now, while that page is in front: a window counts them as on its screen (their
+// replies seen, and not blue when Claude finishes: see phoneViews in renderer.js). Sent to the windows when they change.
+// (A page in the background keeps its connection for a while: what Claude writes then is not seen.)
+const phoneViewing = () => [...new Set([...phone.conns].filter((c) => c.visible).map((c) => c.viewing).filter(Boolean))];
+let phoneViewsSent = "[]";
+function tellPhoneViews() {
+  const v = phoneViewing(), sig = JSON.stringify(v);
+  if (sig === phoneViewsSent) return;
+  phoneViewsSent = sig;
+  for (const { win } of wins.values()) win.webContents.send("phone-views", v);
+}
+ipcMain.handle("phone-views", () => phoneViewing());
+// Replies seen up to at (on the phone): kept, and the windows take them too (see onSeen in renderer.js).
+function seenUpTo(id, at) {
+  if (!at || (state.seen || {})[id] >= at) return;
+  state.seen = { ...(state.seen || {}), [id]: at };
+  saveState();
+  for (const { win } of wins.values()) win.webContents.send("seen", state.seen);
+}
 const shownBy = new Map(); // webContents id -> session ids on screen there
 // What each window shows for its sessions (id -> [status, done with background work]): the phone page shows the same.
 const winStatus = new Map(); // webContents id -> that map
@@ -3806,10 +3826,11 @@ function phoneLog(line) {
 // connects again, after a drop, would not find one opened before it: listed for it meanwhile, while it runs (a day at most).
 const phoneMade = new Map(); // id -> { row, at }
 function phoneConn(ws) {
-  const c = { ws, n: ++phone.n, rows: new Map(), closed: false, owner: null };
+  const c = { ws, n: ++phone.n, rows: new Map(), closed: false, owner: null, visible: true }; // (visible: its page in front, see "vis")
   const tk = "phone:" + c.n;
   const say = (m) => ws.send(JSON.stringify(m));
-  const stop = () => { c.owner = null; c.viewing = null; c.chatFile = null; c.making = null; const t = terms.get(tk); if (t) { terms.delete(tk); t.proc.kill(); } };
+  // (c.left: the session it showed until now; its replies, read there, are seen when the list comes next: see list)
+  const stop = () => { if (c.viewing) c.left = c.viewing; c.owner = null; c.viewing = null; c.chatFile = null; c.making = null; const t = terms.get(tk); if (t) { terms.delete(tk); t.proc.kill(); } tellPhoneViews(); };
   // The list's search: the sessions whose conversation has the text (as the sidebar's search).
   const search = async (m) => {
     const p = state.panels.find((x) => x.id === m.panel) || state.panels[0];
@@ -3838,6 +3859,8 @@ function phoneConn(ws) {
       status: STATUS[live[id].status] || (live[id].status ? "working" : "idle"), bg: false, lastReply: 0, pinned: false, pinOrder: -1, keep: !!state.keepAlive[id] }));
     const out = sessions.filter((s) => !s.archived).map((s) => {
       const l = live[s.id];
+      // Back from it on the phone: what Claude wrote while it was open there was read (not blue now).
+      if (s.id === c.left) seenUpTo(s.id, l?.lastReply);
       // As a Shelf window shows it (see statusReport in renderer.js): the same dot on the phone as on the Mac.
       const w = shownStatus(s.id);
       let status, bg;
@@ -3861,6 +3884,7 @@ function phoneConn(ws) {
         bot: !!s.bot || BOT_DIR_RE.test(s.cwd || ""), status, bg, lastReply: l?.lastReply || 0,
         pinned: !!s.pinned, pinOrder: s.pinned ? s.pinOrder : -1, keep: !!state.keepAlive[s.id] };
     }).concat(made).sort((a, b) => (b.pinned - a.pinned) || (!!b.status - !!a.status) || b.mtime - a.mtime).slice(0, 150); // pinned and running ones first, then the newest
+    c.left = null;
     const rows = new Map(out.map((r) => [r.id, { ...r, host, panel: p.id }]));
     if (c.viewing && !rows.has(c.viewing) && c.rows.has(c.viewing)) rows.set(c.viewing, c.rows.get(c.viewing)); // (a new one: listed after its first message)
     c.rows = rows;
@@ -3881,11 +3905,8 @@ function phoneConn(ws) {
     c.viewing = id; // (for the Cockpit: see ck-others)
     c.host = host || ""; // (where a photo sent from the phone goes)
     // Opened on the phone: its replies are seen, so it is no longer blue here or in the windows.
-    if (row.lastReply && !((state.seen || {})[id] >= row.lastReply)) {
-      state.seen = { ...(state.seen || {}), [id]: row.lastReply };
-      saveState();
-      for (const { win } of wins.values()) win.webContents.send("seen", state.seen);
-    }
+    seenUpTo(id, row.lastReply);
+    tellPhoneViews();
     owner.panel = p.id;
     const tmux = host ? phoneHostTmux.get(host) !== false : !!LOCAL_TMUX;
     // Without tmux a session has one terminal: a window shows it, so the phone cannot (a second Claude would start).
@@ -3915,6 +3936,7 @@ function phoneConn(ws) {
     else if (m.t === "in") { if (typeof m.d === "string" && m.d.length <= 100000) terms.get(tk)?.proc.stdin.write(m.d); }
     else if (m.t === "size") { const r = Math.round(Number(m.rows)), k = Math.round(Number(m.cols)); if (r >= 5 && r <= 300 && k >= 20 && k <= 500) terms.get(tk)?.proc.stdio[3].write(`${r} ${k}\n`); }
     else if (m.t === "close") stop();
+    else if (m.t === "vis") { c.visible = !!m.on; tellPhoneViews(); } // (its page in front, or not: see phoneViewing)
     else if (m.t === "do") act(m).then((r) => say({ t: "done", ...(r || {}) }), (err) => say({ t: "done", error: String(err.message || err) }));
     else if (m.t === "new") create(m).catch((err) => say({ t: "new", error: String(err.message || err) }));
     else if (m.t === "update-install") phoneInstallUpdate().then((version) => say({ t: "updating", version }), (err) => say({ t: "done", error: String(err.message || err) }));
