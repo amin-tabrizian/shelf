@@ -1411,7 +1411,7 @@ function allowCopy(term) {
 }
 
 // The font size of sessions, chats and the new-session page (Settings > Sessions). Changed: open ones follow at once.
-let termFont = 13;
+let termFont = 14;
 function setTermFont(n) {
   termFont = n;
   document.documentElement.style.setProperty("--term-font", n + "px");
@@ -1420,6 +1420,10 @@ function setTermFont(n) {
   window.__homeDots?.start(); // the page's text block moved: the patches keep clear of it
 }
 window.api.onTermFont(setTermFont);
+// The chat view's text size (Settings > Sessions > Chat font size), apart from the terminal's.
+const setChatFont = (n) => document.documentElement.style.setProperty("--chat-font", n + "px");
+window.api.chatFontGet?.().then(setChatFont).catch(() => {});
+window.api.onChatFont?.(setChatFont);
 // See-through top bar (always; 2: see seeThrough in main.js): 1 to 10 how much of macOS's blur shows.
 function setSeeThrough(n) {
   document.body.classList.toggle("see-through", n > 0);
@@ -5814,6 +5818,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.411.0", items: [
+    "Settings > Sessions: a font size for the terminal and one for the chat (14 px each by default). The sidebar's text is 14 px.",
+  ] },
   { v: "1.410.0", items: [
     "The system font everywhere (as on the phone and on every Mac), no longer Anthropic Sans from the Claude app.",
     "Font size (Settings > Sessions) is 14 px by default, and the chat and the sidebar's sessions use it too.",

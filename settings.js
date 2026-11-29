@@ -174,6 +174,7 @@ $("fullscreen").onchange = async () => {
 $("chat-view").onchange = async () => { $("chat-view").checked = await window.api.chatViewSet($("chat-view").checked); };
 $("cockpit-auto").onchange = async () => { $("cockpit-auto").checked = await window.api.cockpitAutoSet($("cockpit-auto").checked); };
 $("term-font").onchange = async () => { $("term-font").value = await window.api.termFontSet(Number($("term-font").value)); };
+$("chat-font").onchange = async () => { $("chat-font").value = await window.api.chatFontSet(Number($("chat-font").value)); };
 $("scroll-speed").oninput = () => ($("scroll-speed-val").textContent = $("scroll-speed").value);
 $("scroll-speed").onchange = async () => { $("scroll-speed").value = await window.api.scrollSpeedSet($("scroll-speed").value); };
 $("color-reset").onclick = () => { showColors(COLORS_DEFAULT); pushColors(); };
@@ -314,6 +315,7 @@ async function load() {
   $("cockpit-auto").checked = await window.api.cockpitAutoGet().catch(() => false);
   $("chat-view").checked = await window.api.chatViewGet().catch(() => false);
   $("term-font").value = await window.api.termFontGet().catch(() => 14); // (a Shelf not restarted since: the rest still loads)
+  $("chat-font").value = await window.api.chatFontGet?.().catch(() => 14) ?? 14;
   $("fullscreen").checked = await window.api.fullscreenGet();
   $("speed-row").classList.toggle("hidden", !$("fullscreen").checked);
   $("scroll-speed").value = await window.api.scrollSpeedGet();

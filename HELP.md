@@ -281,7 +281,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - Push Shift-Tab in the box to change to the next mode, as in the terminal. Ctrl-C also stops Claude.
 - While a goal (`/goal`) is on, **◎ Goal:** and its condition show above the box. Each check that finds it not met yet shows a short line with the reason. **Goal met** or **Goal cleared** shows when it ends.
 - Replies show as formatted text: paragraphs, lists, headings, tables, quotes, rules, struck-out text, and code.
-- The text follows **Font size** in **Settings** > **Sessions** (on the phone, a little larger).
+- The text follows **Chat font size** in **Settings** > **Sessions** (the phone has its own size).
 - Click the chat icon or **</>** at the top right (the one shown is lit) to switch a session between its chat and its terminal, also with **Chat view** off. Shelf remembers the choice for each session. **Chat view** sets where the other sessions start.
 - The terminal of the session continues to run under the chat.
 - If Claude asks something that has no choices to show as buttons, the session shows its terminal until you answer.
@@ -639,7 +639,8 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 | Section | Setting | Function |
 |---|---|---|
 | Workspaces | | Refer to [Workspaces](#workspaces). |
-| Sessions | Font size | 11 px to 18 px (14 px by default), for sessions, chats, the sidebar, and the new-session page. |
+| Sessions | Terminal font size | 11 px to 18 px (14 px by default), for terminals and the new-session page. |
+| Sessions | Chat font size | 11 px to 18 px (14 px by default), for the chat view. |
 | Sessions | Chat view | Off at first. On: sessions show as a chat. Refer to [Chat view](#chat-view). |
 | Sessions | Cockpit: update each one when it finishes work | Refer to [Summaries](#summaries). |
 | Sessions | Claude fullscreen rendering | On: the mouse wheel moves the view of Claude, and there is no scroll bar. Off: the terminal keeps the history and has a scroll bar. Applies to sessions that start after the change. |
