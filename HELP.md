@@ -273,7 +273,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - Type in the box at the bottom. Push Enter to send, and Shift-Enter for a new line. While Claude works, push Esc (or click **■**) to stop Claude.
 - Type `/` to see commands (for example `/compact`, `/clear`, `/goal`). Push Tab or Enter to complete the first one, and Esc to close the list. Push ↑ in an empty box to bring back your earlier messages.
 - Paste an image (for example a screenshot), or drop a file onto the session. It shows above the box (an image as a small picture). Click × to remove it. It goes with your next message. For a session on a host, Shelf copies the file to the host first.
-- If a message does not get to Claude, it shows **Not sent**. Click it to put the text back in the box.
+- If the session's connection dropped (Disconnected in the terminal), a message you send connects it again first, then goes to Claude. If a message does not get to Claude, it shows **Not sent**. Click it to put the text back in the box.
 - A message that you send while Claude works shows **Queued** until Claude takes it, as in the terminal. Click **Send now** to give it to Claude at once (as Ctrl-X Ctrl-S in the terminal). Click **Edit** to take the queued messages back into the box to change them (as ↑ in the terminal).
 - While Claude compacts the conversation, the chat says **Compacting conversation…**. A message that you send meanwhile shows **Queued · sends after compacting**, and goes when compacting is done.
 - Important events show as colored lines: the output of a command (for example **Goal set** after `/goal`), **Goal met**, **Interrupted**, a compacted conversation, the recap of Claude, and errors.
@@ -425,7 +425,7 @@ The page on the phone has these parts:
 | Photo icon | Choose photos, or take one. Shelf saves each photo where the session runs and types its path at Claude's prompt. Add your words, then send. |
 
 - To open the page like an app, touch **Share** in Safari, then **Add to Home Screen**. The icon is the Shelf icon. In the app, a link opens in iOS's browser: touch **Done** to come back. If you added the icon before Shelf 1.407, remove it and add it again.
-- Notifications: open Shelf from its Home Screen icon, touch **⚙**, then **Notifications**, and allow them. Shelf then tells you when a session finishes or asks you something, while no Shelf page is in front on a phone and you do not use a Shelf window on the Mac, or a Shelf on another computer that has this Mac as a host. A notification shows the session's name and the start of Claude's reply or question. Touch it to open that session. Notifications come only from the Shelf app on a Mac, not from a server.
+- Notifications: open Shelf from its Home Screen icon, touch **⚙**, then **Notifications**, and allow them. Shelf then tells you when a session finishes or asks you something, while no Shelf page is in front on a phone and you have not used a Shelf window on the Mac in the last 10 minutes (or a Shelf on another computer that has this Mac as a host). A notification shows the session's name and the start of Claude's reply or question. Touch it to open that session. Notifications come only from the Shelf app on a Mac, not from a server.
 - A session that you read on the phone is not blue afterwards.
 - To scroll, move a finger up or down on the terminal.
 - The page has the colors that you chose in **Settings** > **Colors**. When you change them, the page changes too.

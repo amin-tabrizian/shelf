@@ -3409,16 +3409,16 @@ function pushText(id, st) {
   return "";
 }
 // Not while you are in Shelf: its page in front on a phone, or a Shelf window in front on the Mac in use (input in
-// the last 2 minutes). Why not, or "".
+// the last 10 minutes). Why not, or "".
 function inShelf() {
   if ([...phone.conns].some((c) => c.visible)) return "Shelf is in front on a phone";
   if (inUseHere()) return "Shelf is in use on the Mac";
   try { if (Date.now() - fs.statSync(HERE_FILE).mtimeMs < 60000) return "Shelf is in use on another computer (over SSH)"; } catch {}
   return "";
 }
-// A Shelf window in front, the computer used in the last 2 minutes.
+// A Shelf window in front, the computer used in the last 10 minutes (a long reply can take that long to read or wait for).
 function inUseHere() {
-  try { return !!BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 120; } catch { return false; }
+  try { return !!BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 600; } catch { return false; }
 }
 // Shelf in use on this computer tells the hosts of its open workspaces so (every 30 s), so they do not send
 // notifications to the phone meanwhile: the mark is the time of HERE_FILE on the host.

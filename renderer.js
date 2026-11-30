@@ -5819,6 +5819,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.426.0", items: [
+    "Chat view: a message sent after the session's connection dropped reconnects it first, then goes to Claude (before, it went nowhere until you pressed Enter in the terminal).",
+    "Phone notifications: none while you used Shelf on the Mac (or on a computer that has it as a host) in the last 10 minutes (was 2).",
+  ] },
   { v: "1.425.0", items: [
     "The session list stays fast after an update: Shelf keeps what it read of each conversation (before, the first list after an update read them all again, slow on a server).",
     "Phone: the list says Loading… until it comes.",
@@ -6911,6 +6915,14 @@ async function cvSend(id, t, text) {
   t.cv.stopAt = t.cv.stopTake = 0; // (a message: no longer "Interrupted"; and Claude's prompt is not taken back into the box: it is this message)
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const screen = () => { const b = t.term.buffer.active, out = []; for (let y = b.baseY; y < b.baseY + t.term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
+  // Its connection dropped (or it ended): connect again first, as Enter in the terminal does, then send when Claude's
+  // prompt shows (up to 30 s; else the message shows "Not sent"). Before, the message went nowhere.
+  if (!t.alive) {
+    resume(id);
+    for (let i = 0; i < 60 && !(t.alive && screen().some((l) => l.trimStart().startsWith("❯"))); i++) await pause(500);
+    if (!t.alive) return;
+    await pause(500);
+  }
   if (screen().filter((l) => l.trim()).slice(-3).some((l) => /Esc to close/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   await pause(900);
