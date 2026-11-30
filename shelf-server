@@ -100,7 +100,8 @@ case "${1:-}" in
       grep -q "^Open on the phone: \|^No tunnel command\|^The tunnel command stopped\|is in use\|^Could not start" "$LOG" 2>/dev/null && break
     done
     sleep 0.5 # (the QR code comes with the link)
-    last_report
+    # (after an update: without the QR code; shelf-server status shows it)
+    if [ "${SHELF_NO_QR:-}" = 1 ]; then last_report | grep -v "^  [█▀▄ ]*\$"; else last_report; fi
     echo
     echo "Shelf runs in the background (process $(pid)). To stop it: shelf-server stop"
     ;;
@@ -154,7 +155,7 @@ case "${1:-}" in
     if [ "$RC" != 0 ]; then exit "$RC"; fi
     if [ "$WAS" = 1 ]; then
       "$SELF" stop > /dev/null
-      "$SELF" start ${DATA_OPT[@]+"${DATA_OPT[@]}"}
+      SHELF_NO_QR=1 "$SELF" start ${DATA_OPT[@]+"${DATA_OPT[@]}"}
       if grep -q "did not start" "$LOG" 2>/dev/null; then echo "The update did not start: Shelf runs the version before it (shelf-server log shows why)."; fi
     else
       echo "It runs at the next start: shelf-server start"

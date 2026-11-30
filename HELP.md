@@ -522,7 +522,7 @@ To start it:
 | `shelf-server run` | Runs Shelf in the terminal. Push Control-C to stop it. |
 | `shelf-server enable` | Makes Shelf start when the computer starts, with the saved options. This adds one line to your crontab. |
 | `shelf-server disable` | Removes that line. |
-| `shelf-server update` | Installs a newer version of Shelf, then starts Shelf again if it runs. Refer to the steps below. |
+| `shelf-server update` | Installs a newer version of Shelf, then starts Shelf again if it runs (without the QR code: `shelf-server status` shows it). Refer to the steps below. |
 | `shelf-server version` | Shows the version that a start runs. |
 
 `start` and `run` have these options:

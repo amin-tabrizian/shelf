@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.423.0", items: [
+    "Server: shelf-server update no longer prints the QR code again (shelf-server status shows it). This needs the new Shelf-headless.tgz once.",
+  ] },
   { v: "1.422.0", items: [
     "Talk: the button is a sound wave instead of a microphone; while the voice works, its bars rise and fall slowly.",
     "Phone notifications: none while you use Shelf on another computer that has this Mac as a host (over SSH).",
