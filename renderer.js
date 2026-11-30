@@ -1753,6 +1753,10 @@ setInterval(() => {
   const m = {}, byId = new Map(allSessions().map((s) => [s.id, s])); // (title: for a notification on the phone)
   for (const id of new Set([...Object.keys(live), ...terms.keys()])) {
     if (id.startsWith("phone:")) continue;
+    // Only this workspace's sessions: live has every session kept in Shelf's tmux here, other workspaces' too, and
+    // this window saw those as idle with no reply (a phone notification, "finished", for each when its own window
+    // reported them again).
+    if (!byId.has(id) && !terms.has(id)) continue;
     const st = statusOf(id);
     if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id), byId.get(id)?.title || "", live[id]?.lastReply || 0]; // (last: when Claude last wrote, for a notification after a reply too quick to be seen working)
   }
