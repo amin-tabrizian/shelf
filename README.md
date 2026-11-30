@@ -5,24 +5,16 @@ Mac or on a remote host over SSH.
 
 ![A session in chat view, with the sidebar of sessions](docs/chat.png)
 
-## Screenshots
+<table>
+  <tr>
+    <td align="center"><a href="docs/terminal.png"><img src="docs/terminal.png" alt="A session in terminal view" width="220"></a><br>Terminal view</td>
+    <td align="center"><a href="docs/cockpit.png"><img src="docs/cockpit.png" alt="The Cockpit: sessions, a bot, a scheduled job, sub-agents and messages between sessions" width="220"></a><br>Cockpit</td>
+    <td align="center"><a href="docs/phone-list.png"><img src="docs/phone-list.png" alt="The session list on a phone" width="100"></a><br>Phone</td>
+    <td align="center"><a href="docs/phone-chat.png"><img src="docs/phone-chat.png" alt="A session in chat view on a phone" width="100"></a><br>Phone chat</td>
+  </tr>
+</table>
 
-**Terminal view:** the same session as Claude's own terminal.
-
-![A session in terminal view](docs/terminal.png)
-
-**Cockpit:** a live graph of your sessions and their status.
-
-![The Cockpit](docs/cockpit.png)
-
-**Phone:** your sessions from a phone's browser.
-
-<p>
-  <img src="docs/phone-list.png" alt="The session list on a phone" width="300">
-  <img src="docs/phone-chat.png" alt="A session in chat view on a phone" width="300">
-</p>
-
-The sessions in these screenshots are made-up examples.
+<sub>The sessions in these pictures are made-up examples.</sub>
 
 ## What it does
 
