@@ -2208,14 +2208,18 @@ ipcMain.handle("delete-session", async (e, host, id, chatDir) => {
   const config = host ? hostConfig(panel, host) : localConfig(panel);
   if (!config) return;
   await deleteSession(host || "", sid, config, chatDir);
+  forgetSession(id);
+  saveState();
+});
+// Shelf's own notes of a deleted session.
+function forgetSession(id) {
   delete state.names[id];
   delete state.nameCustom[id];
   delete state.keepAlive[id];
   delete state.keepAwake[id];
   state.pins = state.pins.filter((x) => x !== id);
   state.archived = state.archived.filter((x) => x !== id);
-  saveState();
-});
+}
 async function chatOrphans(host) {
   if (host) {
     const cs = [...new Set(state.panels.filter((p) => hostsOf(p).includes(host)).map((p) => hostConfig(p, host)))];
@@ -4267,12 +4271,19 @@ function phoneConn(ws) {
       if (name) state.names[id] = name; else delete state.names[id];
       if (name && claudeNames.has(id)) state.nameCustom[id] = claudeNames.get(id); else delete state.nameCustom[id];
       if (name) claudeRenameLater(row, sid, name);
-    } else if (m.op === "stop") {
+    } else if (m.op === "stop" || m.op === "delete") {
       delete state.keepAlive[id];
       if (T) await run(`${T} kill-session -t shelf-${sid} 2>/dev/null; ${T} kill-session -t shelfx-${sid} 2>/dev/null; true`);
       const t = terms.get(id); // open in a window here without tmux
       if (t) { terms.delete(id); t.proc.kill(); }
       if (c.viewing === id) stop();
+      if (m.op === "delete") { // (as Delete in the Mac's sidebar: its conversation removed for good)
+        const p = panelById(row.panel), config = host ? hostConfig(p, host) : localConfig(p);
+        if (!config) return { error: "This workspace has no Claude folder here." };
+        await deleteSession(host || "", sid, config, row.chat || row.bot ? row.cwd : "");
+        forgetSession(id);
+        c.rows.delete(id);
+      }
     } else return { error: "Unknown action." };
     saveState();
     for (const { win } of wins.values()) win.webContents.send("menu", "refresh"); // the windows show it at once

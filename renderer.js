@@ -5819,6 +5819,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.424.0", items: [
+    "Phone: touch and hold a session, then Delete… removes it for good (as on the Mac).",
+    "Phone: in a session, the top bar has the session's buttons first, then a thin line, then Talk.",
+  ] },
   { v: "1.423.0", items: [
     "Server: shelf-server update no longer prints the QR code again (shelf-server status shows it). This needs the new Shelf-headless.tgz once.",
   ] },
