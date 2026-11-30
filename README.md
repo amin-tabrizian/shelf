@@ -3,14 +3,14 @@
 A macOS app for working with many Claude Code sessions at once. Each session runs the real `claude` CLI, on your
 Mac or on a remote host over SSH.
 
-![A session in chat view, with the sidebar of sessions](docs/chat.png)
+![A session in chat view, with the sidebar of sessions](docs/shelf-chat.png)
 
 <table>
   <tr>
-    <td align="center"><a href="docs/terminal.png"><img src="docs/terminal.png" alt="A session in terminal view" width="220"></a><br>Terminal view</td>
-    <td align="center"><a href="docs/cockpit.png"><img src="docs/cockpit.png" alt="The Cockpit: sessions, a bot, a scheduled job, sub-agents and messages between sessions" width="220"></a><br>Cockpit</td>
-    <td align="center"><a href="docs/phone-list.png"><img src="docs/phone-list.png" alt="The session list on a phone" width="100"></a><br>Phone</td>
-    <td align="center"><a href="docs/phone-chat.png"><img src="docs/phone-chat.png" alt="A session in chat view on a phone" width="100"></a><br>Phone chat</td>
+    <td align="center"><a href="docs/shelf-terminal.png"><img src="docs/shelf-terminal.png" alt="A session in terminal view" width="220"></a><br>Terminal view</td>
+    <td align="center"><a href="docs/shelf-cockpit.png"><img src="docs/shelf-cockpit.png" alt="The Cockpit: sessions, a bot, a scheduled job, sub-agents and messages between sessions" width="220"></a><br>Cockpit</td>
+    <td align="center"><a href="docs/shelf-phone-list.png"><img src="docs/shelf-phone-list.png" alt="The session list on a phone" width="100"></a><br>Phone</td>
+    <td align="center"><a href="docs/shelf-phone-chat.png"><img src="docs/shelf-phone-chat.png" alt="A session in chat view on a phone" width="100"></a><br>Phone chat</td>
   </tr>
 </table>
 
