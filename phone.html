@@ -104,6 +104,28 @@
   #sheet .row .check { color: #4f8ff7; font-size: 16px; }
   #sheet .row.danger { color: #f0a0a0; }
   .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* (press and hold: the menu, not iOS's) */
+  /* Settings > Usage: a card for each workspace's account on each machine, a bar for each limit. */
+  .ucard { margin: 10px 0; padding: 12px 14px; background: #1d1d1d; border: 1px solid var(--line); border-radius: 12px; }
+  .uhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .uhead b { font-size: 16px; color: #ececec; }
+  .uhead span, .uage, .usub { color: var(--dim); font-size: 13px; }
+  .ulim { margin-top: 12px; }
+  .uline { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; color: #ececec; }
+  .ubar { height: 8px; margin: 6px 0 4px; background: #2e2e2e; border-radius: 4px; overflow: hidden; }
+  .ubar i { display: block; height: 100%; background: #4f8ff7; border-radius: 4px; }
+  .ubar i.high { background: #e3a03a; }
+  .ubar i.full { background: #e0615a; }
+  .uage { margin-top: 12px; }
+  /* Settings > Workspaces: the Mac's Settings fields, one card for each workspace. */
+  header .hsave { color: #6fb3ff; font-weight: 600; }
+  .wcard { margin: 10px 0; padding: 4px 14px 14px; background: #1d1d1d; border: 1px solid var(--line); border-radius: 12px; }
+  .wsec { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 2px; color: var(--dim); font-size: 13px; }
+  .wfield { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; color: #a8a8a8; }
+  .wfield input { font: 16px -apple-system, system-ui, sans-serif; color: var(--fg); background: #0f0f0f; border: 1px solid #333; border-radius: 10px; padding: 10px 12px; outline: none; }
+  .wcard button, #ws-rows > button { height: 38px; padding: 0 12px; margin-top: 12px; }
+  .wsec button { margin-top: 0; height: 30px; }
+  .wdanger { color: #f0a0a0; }
+  #ws-err { color: #f0a0a0; font-size: 14px; padding: 8px 2px; }
   .empty { color: var(--dim); padding: 24px 12px; text-align: center; font-size: 14px; line-height: 1.5; }
   #term { flex: 1; min-height: 0; padding: 4px 2px 0 4px; overflow: hidden; }
   /* One row of the keys Claude needs that a phone keyboard lacks; it scrolls sideways if the screen is narrow. */
@@ -264,6 +286,14 @@
     <div id="bot-err" class="err"></div>
     <button type="submit" class="primary">Create</button>
   </form>
+</div>
+<div id="usage" class="view hidden">
+  <header><button id="usage-back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><b class="grow">Usage</b><button id="usage-again" aria-label="Read again"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/></svg></button></header>
+  <div id="usage-rows" class="rows"></div>
+</div>
+<div id="wsview" class="view hidden">
+  <header><button id="ws-back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><b class="grow">Workspaces</b><button id="ws-save" class="hsave">Save</button></header>
+  <div id="ws-rows" class="rows"></div>
 </div>
 <div id="session" class="view hidden">
   <header><button id="back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><span id="title" class="grow"></span><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Larger text">A+</button><button id="meta" class="hidden" aria-label="Mode, model and effort: touch to change"></button><span id="view" class="view-seg"><button data-v="chat" aria-label="Chat"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5c3.3 0 6 2.1 6 4.8s-2.7 4.8-6 4.8c-.7 0-1.4-.1-2-.3L3 13.3l.8-2.6C2.7 9.8 2 8.6 2 7.3 2 4.6 4.7 2.5 8 2.5z"/></svg></button><button data-v="term" aria-label="Terminal"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9 3 7 13"/></svg></button></span><span class="vsep"></span><button id="mic-session" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button></header>
@@ -430,7 +460,16 @@ function onMessage(m) {
   else if (m.t === "photo") photoSent(m);
   else if (m.t === "new") made(m);
   else if (m.t === "cleared") { if (cur && cur.id === m.old) { cur.id = m.id; chat.items = []; chat.from = -1; chat.start = 0; chat.loaded = false; chat.busy = false; chat.pending = []; chat.unqueued.clear(); scr.sig = ""; renderChat(true); pollChat(); } } // (/clear: the new conversation)
-  else if (m.t === "done") { if (m.error) note(m.error); askList(); }
+  else if (m.t === "usage") usageShow(m.items);
+  else if (m.t === "ws") wsShow(m);
+  else if (m.t === "ws-saved") wsSaved(m);
+  else if (m.t === "panels") { // (workspaces changed: here or on the Mac)
+    if (!info) return;
+    info.panels = m.panels;
+    if (!info.panels.some((x) => x.id === sel.panel)) sel.panel = info.panels[0] ? info.panels[0].id : "";
+    fillSelects();
+    askList();
+  } else if (m.t === "done") { if (m.error) note(m.error); askList(); }
   else if (m.t === "chat") gotChat(m);
   else if (m.t === "mode") gotMode(m);
   else if (m.t === "search") gotSearch(m);
@@ -492,7 +531,7 @@ function setListMode(v) { // (not setMode: that one is Claude's mode, below)
 }
 for (const b of $("modes").children) b.onclick = () => setListMode(b.dataset.mode);
 // ＋ New: in Sessions, a folder of the list to start in; in Chats, a chat at once; in Bots, its name and job.
-const showView = (v) => { for (const x of ["list", "pick", "botform", "session"]) $(x).classList.toggle("hidden", x !== v); };
+const showView = (v) => { for (const x of ["list", "pick", "botform", "session", "usage", "wsview"]) $(x).classList.toggle("hidden", x !== v); };
 $("new").onclick = () => {
   if (mode === "chat") return startNew({ kind: "chat" }, "New chat");
   if (mode === "bot") { $("bot-err").textContent = ""; showView("botform"); return $("bot-name").focus(); }
@@ -1826,9 +1865,107 @@ $("prefs").onclick = async () => {
   };
   const off = (label) => { const row = el("div", "row off"); row.append(el("span", "name", label)); return row; };
   $("sheet-box").replaceChildren(el("div", "group", "Settings"),
-    pushAble() ? item((pushOn ? "✓ " : "") + "Notifications", pushToggle) : off("Notifications: open Shelf from its Home Screen icon"));
+    pushAble() ? item((pushOn ? "✓ " : "") + "Notifications", pushToggle) : off("Notifications: open Shelf from its Home Screen icon"),
+    item("Usage", usageOpen), item("Workspaces", wsOpen));
   $("sheet").classList.remove("hidden");
 };
+
+// Settings > Usage: Claude's plan limits of each workspace's account (as /usage shows them), from the newest status
+// line of a session of that account (see planUsage in main.js).
+const LIMIT_NAMES = { five_hour: "Current session (5 hours)", seven_day: "Current week (all models)", seven_day_opus: "Current week (Opus)", seven_day_sonnet: "Current week (Sonnet)" };
+function usageOpen() {
+  showView("usage");
+  $("usage-rows").replaceChildren(el("div", "empty", "Reading…"));
+  send({ t: "usage" });
+}
+$("usage-back").onclick = () => showView("list");
+$("usage-again").onclick = usageOpen;
+const when = (ms) => {
+  const d = new Date(ms), today = d.toDateString() === new Date().toDateString();
+  return today ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+};
+const until = (ms) => { const m = Math.round((ms - Date.now()) / 60000); return m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.round(m / 1440)} days`; };
+function usageShow(items) {
+  if (!items || !items.length) { $("usage-rows").replaceChildren(el("div", "empty", "No workspace has an account on a machine.")); return; }
+  $("usage-rows").replaceChildren(...items.map((u) => {
+    const card = el("div", "ucard"), head = el("div", "uhead");
+    head.append(el("b", "", u.name), el("span", "", u.host ? u.host.replace(/^.*@/, "").split(".")[0] : (info && info.mac) || "This Mac"));
+    card.append(head);
+    if (u.error || u.none) { card.append(el("div", "usub", u.error || u.none)); return card; }
+    for (const l of u.limits) {
+      const box = el("div", "ulim"), line = el("div", "uline"), bar = el("div", "ubar"), fill = el("i");
+      const past = l.resets && l.resets < Date.now(), pct = Math.max(0, Math.min(100, Math.round(l.pct)));
+      line.append(el("span", "", LIMIT_NAMES[l.key] || l.key.replace(/_/g, " ")), el("span", "", past ? "0% used" : `${pct}% used`));
+      fill.style.width = (past ? 0 : pct) + "%";
+      if (pct >= 90) fill.className = "full"; else if (pct >= 75) fill.className = "high";
+      bar.append(fill);
+      box.append(line, bar, el("div", "usub", !l.resets ? "" : past ? `Reset at ${when(l.resets)}` : `Resets ${when(l.resets)} (in ${until(l.resets)})`));
+      card.append(box);
+    }
+    const a = ago(u.at);
+    card.append(el("div", "uage", a === "now" ? "From Claude's status line just now" : `From Claude's status line ${a} ago`));
+    return card;
+  }));
+}
+
+// Settings > Workspaces: as in the Mac's Settings (each workspace: its name, and on this Mac and each host its Claude
+// config folder, the folder new sessions start in and the command that starts Claude). Shelf checks and saves them
+// as the Mac's Save does (see savePanels in main.js); the windows and the phone pages update.
+let wsEdit = null; // the form: { panels, max, dirty }
+function wsOpen() {
+  showView("wsview");
+  $("ws-rows").replaceChildren(el("div", "empty", "Reading…"));
+  send({ t: "ws-get" });
+}
+function wsShow(m) {
+  wsEdit = { panels: JSON.parse(JSON.stringify(m.panels || [])), max: m.max || 5, dirty: false };
+  wsDraw();
+}
+function wsDraw(err) {
+  const field = (label, value, placeholder, set) => {
+    const f = el("label", "wfield"), i = el("input");
+    i.value = value || ""; i.placeholder = placeholder;
+    i.autocapitalize = "off"; i.autocomplete = "off"; i.spellcheck = false; i.setAttribute("autocorrect", "off");
+    i.oninput = () => { set(i.value); wsEdit.dirty = true; };
+    f.append(el("span", "", label), i);
+    return f;
+  };
+  const btn = (label, run, cls) => { const b = el("button", cls || "", label); b.type = "button"; b.onclick = () => { run(); wsEdit.dirty = true; wsDraw(); }; return b; };
+  const out = wsEdit.panels.map((p, i) => {
+    const card = el("div", "wcard");
+    const head = el("div", "wsec");
+    head.append(el("span", "", i === 0 ? "Workspace 1 (the first window)" : `Workspace ${i + 1}`));
+    if (i > 0) head.append(btn("Remove", () => wsEdit.panels.splice(i, 1), "wdanger"));
+    card.append(head, field("Name", p.name, i === 0 ? "Name (optional)" : "Name, for example Work", (v) => (p.name = v)));
+    card.append(el("div", "wsec", "This Mac"),
+      field("Claude config folder", p.local, "Empty: this Mac is not in this workspace", (v) => (p.local = v)),
+      field("New sessions start in", p.localStart, "~", (v) => (p.localStart = v)),
+      field("Claude command", p.localCmd, "claude", (v) => (p.localCmd = v)));
+    (p.hosts || []).forEach((h, j) => {
+      const hh = el("div", "wsec");
+      hh.append(el("span", "", "Host"), btn("Remove", () => p.hosts.splice(j, 1), "wdanger"));
+      card.append(hh, field("SSH host", h.host, "my-server or user@host", (v) => (h.host = v)),
+        field("Claude config folder", h.config, "~/.claude", (v) => (h.config = v)),
+        field("New sessions start in", h.start, "~", (v) => (h.start = v)),
+        field("Claude command", h.cmd, "claude", (v) => (h.cmd = v)));
+    });
+    card.append(btn("＋ Add host", () => (p.hosts = [...(p.hosts || []), { host: "", config: "~/.claude" }])));
+    return card;
+  });
+  const add = btn(wsEdit.panels.length >= wsEdit.max ? `Up to ${wsEdit.max} workspaces` : "＋ Add workspace", () => wsEdit.panels.push({ id: "", name: "", local: "", hosts: [] }));
+  add.disabled = wsEdit.panels.length >= wsEdit.max;
+  const e = el("div", "", err || ""); e.id = "ws-err";
+  $("ws-rows").replaceChildren(...out, add, e);
+}
+$("ws-save").onclick = () => { if (wsEdit) { $("ws-err") && ($("ws-err").textContent = "Saving…"); send({ t: "ws-save", panels: wsEdit.panels }); } };
+function wsSaved(m) {
+  if (m.error) { const e = $("ws-err"); if (e) { e.textContent = m.error; e.scrollIntoView({ block: "nearest" }); } return; }
+  wsEdit = null;
+  showView("list");
+  note("Workspaces saved.");
+  setTimeout(() => note(""), 3000);
+}
+$("ws-back").onclick = () => { if (wsEdit && wsEdit.dirty && !confirm("Leave without saving the changes?")) return; wsEdit = null; showView("list"); };
 
 setListMode(mode);
 fitPage();

@@ -2986,7 +2986,9 @@ ipcMain.handle("panels-get", () => ({ panels: state.panels, max: MAX_PANELS, pal
 ipcMain.handle("open-settings", () => openSettings());
 // Check and save the panels from the settings window. Windows of removed panels close; open windows update.
 const CONFIG_RE = /^(~\/|\/)[^\0\n]*$/;
-ipcMain.handle("panels-save", (_e, list) => {
+ipcMain.handle("panels-save", (_e, list) => savePanels(list));
+// (Also from the phone's Workspaces: see "ws-save" there.)
+function savePanels(list) {
   if (!Array.isArray(list) || !list.length || list[0].id !== "default") return { error: "The Default workspace is missing." };
   if (list.length > MAX_PANELS) return { error: `Shelf has up to ${MAX_PANELS} workspaces.` };
   const out = [];
@@ -3032,8 +3034,54 @@ ipcMain.handle("panels-save", (_e, list) => {
     else win.webContents.send("panel-updated");
   }
   buildMenu();
+  for (const pc of phone.conns) try { pc.ws.send(JSON.stringify({ t: "panels", panels: phonePanels() })); } catch {} // (the phone pages' pickers)
   return { ok: true };
-});
+}
+
+// The workspaces as the phone page's pickers show them.
+const phonePanels = () => state.panels.map((p) => ({ id: p.id, name: p.name || "Default", mac: !!localConfig(p), hosts: hostsOf(p) }));
+
+// Claude's plan usage (the 5-hour and weekly limits, as /usage shows them) of each workspace's account, on this Mac
+// and on each host: from the newest status line of a session of that account (see STATUS_SH). Claude sends it with
+// each status line, so it is as new as the last session that ran there.
+const USAGE_PY = `import glob, json, os, sys
+cfg = os.path.expanduser(sys.argv[1])
+files = sorted(glob.glob(os.path.expanduser("~/.cache/shelf/status/*.json")), key=os.path.getmtime, reverse=True)[:50]
+for f in files:
+    sid = os.path.basename(f)[:-5]
+    if not glob.glob(os.path.join(cfg, "projects", "*", sid + ".jsonl")):
+        continue
+    try:
+        d = json.load(open(f))
+    except Exception:
+        continue
+    print(json.dumps({"rl": d.get("rate_limits"), "at": os.path.getmtime(f) * 1000}))
+    break
+`;
+function usageOf(r) { // { limits: [{ key, pct, resets (ms) }], at } or { none }
+  if (!r) return { none: "No session of this account has run yet." };
+  const limits = Object.entries(r.rl && typeof r.rl === "object" ? r.rl : {}).map(([key, v]) => ({ key, pct: Number(v?.used_percentage), resets: Number(v?.resets_at) * 1000 }))
+    .filter((x) => /^[a-z0-9_]{1,40}$/.test(x.key) && Number.isFinite(x.pct));
+  return limits.length ? { limits, at: Number(r.at) || 0 } : { none: "Claude gives usage only with a claude.ai plan login." };
+}
+async function planUsage(p, host) {
+  if (host) {
+    const r = await ssh(host, `python3 - ${shq(hostConfig(p, host))}`, USAGE_PY);
+    if (r.code !== 0) return { error: "Not reachable." };
+    try { return usageOf(r.out.trim() ? JSON.parse(r.out.trim()) : null); } catch { return { error: "Not readable." }; }
+  }
+  const config = localConfig(p), dir = path.join(HOME, ".cache", "shelf", "status");
+  const files = readDir(dir).filter((n) => /\.json$/.test(n)).map((n) => { try { return { n, m: fs.statSync(path.join(dir, n)).mtimeMs }; } catch { return null; } })
+    .filter(Boolean).sort((a, b) => b.m - a.m).slice(0, 50);
+  for (const { n, m } of files) {
+    const sid = n.slice(0, -5);
+    if (!isSessionId(sid) || !newestSessionFile(sid, config)) continue;
+    try { return usageOf({ rl: JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")).rate_limits, at: m }); } catch { continue; }
+  }
+  return usageOf(null);
+}
+const allUsage = () => Promise.all(state.panels.flatMap((p) => [...(localConfig(p) ? [""] : []), ...hostsOf(p)].map(async (host) => ({
+  name: p.name || "Default", host, ...(await planUsage(p, host).catch(() => ({ error: "Not readable." }))) }))));
 
 // ---------- phone access ----------
 
@@ -4159,9 +4207,13 @@ function phoneConn(ws) {
     try { m = JSON.parse(text); } catch { return; }
     if (!isMap(m)) return;
     if (m.t === "hello") say({ t: "info", version: require("./package.json").version, mac: os.hostname().replace(/\.local$/, ""), colors: colors(), update: phoneUpdate(), talk: talkReady(),
-      panels: state.panels.map((p) => ({ id: p.id, name: p.name || "Default", mac: !!localConfig(p), hosts: hostsOf(p) })),
+      panels: phonePanels(),
       push: b64u(pushKeys().pub) }); // (push: Shelf's key, for the page's subscription: see pushNotify)
     else if (m.t === "list") list(m).catch(() => {});
+    // Settings on the phone: Usage, and Workspaces (as the Mac's Settings: the same fields and checks, see savePanels).
+    else if (m.t === "usage") allUsage().then((items) => say({ t: "usage", items }), () => say({ t: "usage", items: [] }));
+    else if (m.t === "ws-get") say({ t: "ws", panels: state.panels, max: MAX_PANELS });
+    else if (m.t === "ws-save") { const r = savePanels(m.panels); say({ t: "ws-saved", ...(r.error ? { error: r.error } : {}) }); }
     else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, panel: m.panel, host: m.host, ids: [] })); // (panel, host: the page takes only its own list's)
     else if (m.t === "open") open(m).catch(() => {});
     else if (m.t === "in") { if (typeof m.d === "string" && m.d.length <= 100000) terms.get(tk)?.proc.stdin.write(m.d); }
