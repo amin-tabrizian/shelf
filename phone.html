@@ -116,6 +116,15 @@
   /* A terminal (the machine bar's ▭): no chat, and the keys of a shell (Tab, not Claude's ⇧Tab). */
   #session.shellmode #view, #session.shellmode .vsep, #session.shellmode #mic-session, #session.shellmode #meta { display: none !important; }
   #session:not(.shellmode) #keys .shellkey, #session.shellmode #keys .claudekey { display: none; }
+  #session.shellmode #keys button { min-width: 46px; padding: 0 8px; } /* (Esc to Paste fit a phone's width) */
+  #keys .pastekey { display: flex; align-items: center; justify-content: center; }
+  /* Paste, when the page cannot read the clipboard: a box to paste into, sent as one paste. */
+  #pastebox { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; }
+  #pastebox-in { width: 100%; background: #1d1d1d; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+  #paste-text { font: 15px Menlo, "SF Mono", monospace; color: var(--fg); background: #0f0f0f; border: 1px solid #333; border-radius: 10px; padding: 10px 12px; outline: none; resize: none; }
+  #paste-row { display: flex; gap: 10px; justify-content: flex-end; }
+  #paste-row button { height: 40px; padding: 0 16px; }
+  #paste-send { background: #2f6fde; border-color: #2f6fde; color: #fff; font-weight: 600; }
   /* The photo key and ↵: as the other keys, their icon or arrow as large as the others' letters look. */
   #keys #attach { display: flex; align-items: center; justify-content: center; }
   #keys .big { font-size: 20px; }
@@ -276,6 +285,7 @@
   <div id="btw" class="hidden"></div>
   <div id="ask" class="hidden"></div>
   <div id="msheet" class="hidden"><div id="msheet-box"></div></div>
+  <div id="pastebox" class="hidden"><div id="pastebox-in"><textarea id="paste-text" rows="5" placeholder="Touch and hold here, then Paste" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><div id="paste-row"><button type="button" id="paste-cancel">Cancel</button><button type="button" id="paste-send">Send</button></div></div></div>
   <div id="goal" class="hidden"></div>
   <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span></div></div>
   <div id="files" class="hidden"></div>
@@ -786,10 +796,37 @@ for (const [label, seq, name, cls] of KEYS) {
   b.addEventListener("pointerdown", (e) => { e.preventDefault(); send({ t: "in", d: seq }); });
   $("keys").append(b);
 }
+// Paste: a terminal has no text field, so iOS offers no Paste there. This key reads the clipboard (iOS asks first,
+// with its own Paste button) and sends it as one paste (marked as pasted when the program asks for that, as a
+// terminal's paste is; not through the dictation filter). When the page cannot read it, a box to paste into.
+{
+  const b = el("button", "pastekey");
+  b.type = "button";
+  b.setAttribute("aria-label", "Paste");
+  b.innerHTML = '<svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="10" height="11.5" rx="1.5"/><path d="M6 3V2h4v1"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3" stroke-linecap="round"/></svg>';
+  b.addEventListener("pointerdown", (e) => e.preventDefault()); // (the keyboard stays as it is)
+  b.onclick = async () => {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch {}
+    if (text) pasteText(text);
+    else { $("paste-text").value = ""; $("pastebox").classList.remove("hidden"); $("paste-text").focus(); }
+  };
+  $("keys").append(b);
+}
+function pasteText(text) {
+  if (!term || !text) return;
+  text = text.replace(/\r?\n/g, "\r"); // (Enter, as a terminal's paste sends it)
+  const marked = term.modes && term.modes.bracketedPasteMode;
+  const d = marked ? "\x1b[200~" + text.replace(/\x1b\[20[01]~/g, "") + "\x1b[201~" : text;
+  for (let i = 0; i < d.length; i += 50000) send({ t: "in", d: d.slice(i, i + 50000) }); // (Shelf takes up to 100000 at a time)
+}
+$("paste-cancel").onclick = () => $("pastebox").classList.add("hidden");
+$("paste-send").onclick = () => { $("pastebox").classList.add("hidden"); pasteText($("paste-text").value); };
 // The photo key, first: a plain icon.
 {
   const b = el("button");
   b.id = "attach";
+  b.className = "claudekey"; // (a photo's path goes to Claude's prompt: not in a terminal)
   b.type = "button";
   b.setAttribute("aria-label", "Add a photo");
   b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>';
