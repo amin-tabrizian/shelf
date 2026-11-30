@@ -600,17 +600,18 @@ function sessionRow(r, cls) {
   return swipeRow(r, row);
 }
 // A session's row swiped to the left: Stop (a running one) and Delete under it, as in iOS's Mail; swiped all the way:
-// Delete. One row is open at a time: a touch anywhere else closes it. Delete asks first, as on the Mac (see
-// deleteSession in renderer.js), and the row goes at once. The list keeps a row open when it comes again, and comes
-// only after a swipe ends.
+// Delete. One row is open at a time: a touch anywhere else closes it. A swipe's Delete does not ask (the swipe is the
+// choice); the press-and-hold menu's asks, as on the Mac (see deleteSession in renderer.js). The row goes at once.
+// The list keeps a row open when it comes again, and comes only after a swipe ends.
 const ACT_W = 76; // (px: each button)
 let swiped = null; // the open row: { id, wrap, close }
 let swiping = false, listLater = null, closedAt = 0; // (closedAt: a touch closed the open row; that touch opens nothing)
 const deleting = new Set(); // deleted here: not shown while the list still has them
-function deleteSession(r, wrap) {
-  if (!confirm(r.bot ? `Delete the bot "${r.title}"?\n\nIts conversations, folder, files and memory are removed for good.`
+function deleteSession(r, wrap, ask = true) {
+  if (ask && !confirm(r.bot ? `Delete the bot "${r.title}"?\n\nIts conversations, folder, files and memory are removed for good.`
     : `Delete "${r.title || "(no name)"}"?\n\nIts conversation is removed for good.`)) return false;
   deleting.add(r.id);
+  if (swiped && swiped.id === r.id) swiped = null; // (gone: not open)
   send({ t: "do", id: r.id, op: "delete" });
   if (!wrap) { if (lastList) showList(lastList); return true; }
   wrap.style.height = wrap.offsetHeight + "px";
@@ -621,7 +622,7 @@ function swipeRow(r, row) {
   const wrap = el("div", "swipe"), acts = el("div", "acts");
   const btn = (cls, label, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
   if (r.status) acts.append(btn("stop", "Stop", () => { close(); send({ t: "do", id: r.id, op: "stop" }); }));
-  acts.append(btn("del", "Delete", () => { if (!deleteSession(r, wrap)) close(); }));
+  acts.append(btn("del", "Delete", () => deleteSession(r, wrap, false)));
   wrap.append(acts, row);
   const W = ACT_W * acts.children.length;
   let x = 0, full = false;
@@ -661,9 +662,9 @@ function swipeRow(r, row) {
   const end = () => {
     if (axis !== "x") return;
     axis = ""; endedAt = Date.now();
-    if (full) { // all the way: Delete (the row stays out while the question shows)
+    if (full) { // all the way: Delete
       put(-wrap.offsetWidth, true);
-      setTimeout(() => { if (!deleteSession(r, wrap)) close(); setTimeout(done, 300); }, 250);
+      setTimeout(() => { deleteSession(r, wrap, false); setTimeout(done, 300); }, 250);
       return;
     }
     if (x < -W / 2) { put(-W, true); swiped = { id: r.id, wrap, close }; } else close();

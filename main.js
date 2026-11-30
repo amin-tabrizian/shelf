@@ -4262,7 +4262,7 @@ function phoneConn(ws) {
   // left on its row gives Stop and Delete too. As in a window's menu (see toggleKeepAlive and the Stop item in
   // renderer.js): a running session in tmux switches in place between kept ("shelf-<id>") and not ("shelfx-<id>");
   // stopped, it is no longer kept. Delete is as a window's (see removeSession there): stopped, then its conversation
-  // and Claude's other files for it removed for good (the page asks first).
+  // and Claude's other files for it removed for good (the page's menu asks first; a swipe does not).
   const act = async (m) => {
     const row = c.rows.get(String(m.id));
     if (!row) return { error: "Session not found. Refresh the list." };
