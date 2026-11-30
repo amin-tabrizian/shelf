@@ -899,11 +899,13 @@ async function continueOn(s, host, stay = false) {
   const where = s.host ? s.label : "this Mac";
   if (info && !info.kept && !t?.alive) {
     if (!confirm(`"${s.title}" is running on ${where} in another window. Copy it to ${hostLabel(host)} anyway? The two copies will differ.`)) return;
-  } else if ((info || t?.alive) && !stay && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
-  // A bot or a chat: no folder asked; its own goes with it, to the same place there (see shelf-dir-copy).
+  } else if ((info || t?.alive) && !stay && !s.bot && !s.chat && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
+  // A bot or a chat: no folder asked; its own goes with it, to the same place there (see shelf-dir-copy). Asked first
+  // instead (a drag onto a host would move it unasked: see ownMoveOk).
   const own = !!(s.bot || s.chat);
   let cwd = "";
-  if (!own) {
+  if (own) { if (!ownMoveOk(s, hostLabel(host), info || t?.alive)) return; }
+  else {
     const known = [...new Set(allSessions().filter((x) => x.host === host && !x.bot && !x.chat).map((x) => x.cwd))];
     const guess = known.find((c) => baseName(c) === baseName(s.cwd)) || known[0] || "";
     cwd = await ask(`Folder on ${hostLabel(host)} to continue "${s.title}" in. It should hold the same project files.`, guess, known);
@@ -924,6 +926,11 @@ async function continueOn(s, host, stay = false) {
   if (stay) startHidden(moved);
   else { selectConn(host); openSession(id); }
   ckRelink(s.id, moved); // (its connections in the Cockpit go with it)
+}
+// Moving a bot or a chat: asked first (nothing else is asked for it). running: it stops where it is.
+function ownMoveOk(s, to, running) {
+  return confirm(`Move the ${s.bot ? "bot" : "chat"} "${s.title}" to ${to}?\n\n` + (s.bot ? "Its folder and memory go with it. " : "")
+    + `The original stays on ${s.host ? s.label : "this Mac"}${running ? ", stopped" : ""}.`);
 }
 // A bot's or a chat's folder (and memory) copied first, to the same place on host ("": this Mac); then its
 // conversation, into it (copy(dir)). Its conversation not copied: the folder made for it goes again.
@@ -973,12 +980,13 @@ async function continueHere(s, stay = false) {
   const info = live[s.id];
   if (info && !info.kept && !terms.get(s.id)?.alive) {
     if (!confirm(`"${s.title}" is running on ${s.label} in another window. Copy it to this Mac anyway? The two copies will differ.`)) return;
-  } else if ((info || terms.get(s.id)?.alive) && !stay) {
+  } else if ((info || terms.get(s.id)?.alive) && !stay && !s.bot && !s.chat) {
     if (!confirm(`"${s.title}" is running on ${s.label}. Stop it there and continue on this Mac?`)) return;
   }
   const own = !!(s.bot || s.chat); // (a bot or a chat: no folder asked, see continueOn)
   let folder = "";
-  if (!own) {
+  if (own) { if (!ownMoveOk(s, "this Mac", info || terms.get(s.id)?.alive)) return; }
+  else {
     const local = sessions.find((x) => baseName(x.cwd) === baseName(s.cwd))?.cwd;
     folder = await window.api.pickFolder(local || "~");
     if (!folder) return;
@@ -5838,6 +5846,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.429.0", items: [
+    "Moving a bot or a chat to another host (or this Mac), from the Cockpit too, asks first.",
+  ] },
   { v: "1.428.0", items: [
     "Moving a bot or a chat to another host (or this Mac) no longer asks for a folder: its own folder and memory go with it, to the same place there.",
   ] },
