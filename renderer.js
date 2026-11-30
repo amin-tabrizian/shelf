@@ -5819,6 +5819,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.425.0", items: [
+    "The session list stays fast after an update: Shelf keeps what it read of each conversation (before, the first list after an update read them all again, slow on a server).",
+    "Phone: the list says Loading… until it comes.",
+  ] },
   { v: "1.424.0", items: [
     "Phone: touch and hold a session, then Delete… removes it for good (as on the Mac).",
     "Phone: in a session, the top bar has the session's buttons first, then a thin line, then Talk.",

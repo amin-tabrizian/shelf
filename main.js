@@ -148,7 +148,15 @@ const remoteDir = (c) => (c.startsWith("~/") ? "~/" + shq(c.slice(2)) : shq(c));
 // again takes seconds with many of them (about 2 s for 900 files and 1 GB), and the window waits for it. Each
 // entry is checked against its file (key: mtime and size) before use. Written again from this version on.
 const CACHE_FILE = path.join(app.getPath("userData"), "list-cache.json");
-const CACHE_VERSION = require("./package.json").version; // (another version's entries can have another shape)
+// Its version: the code of this part of the file (what reads a transcript), so that an update that does not change
+// it keeps the cache (a first list after an update read every transcript again: seconds, on a server longer).
+const CACHE_VERSION = (() => {
+  try {
+    const s = fs.readFileSync(__filename, "utf8"), a = s.indexOf("// ---------- reading session files"), b = s.indexOf("// ---------- running sessions anywhere");
+    if (a >= 0 && b > a) return crypto.createHash("sha1").update(s.slice(a, b)).digest("hex").slice(0, 16);
+  } catch {}
+  return require("./package.json").version;
+})();
 const cache = (() => {
   try {
     const d = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8"));
