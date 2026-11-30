@@ -175,6 +175,7 @@ You can continue a session on a different computer.
 - Shelf copies only the conversation. The folder on the other computer must contain the same project files.
 - The copy is a new session with a new ID. The initial session does not change.
 - In the Cockpit, you can also drag a session onto a host.
+- A bot or a chat moves without a question. Its folder (for a bot: its instructions, settings, and files) and its memory go to the same place on the other computer. A bot cannot move to a computer that already has a bot with the same name.
 
 ### Archive and delete
 
@@ -231,7 +232,7 @@ To make a bot:
 - The instructions of a bot are in the `CLAUDE.md` file in its folder. The bot updates this file.
 - To change the instructions, select **Edit instructions…** in the session menu.
   The sections are **Job**, **Works in**, **Done means**, **Limits**, and **Contacts**.
-- A bot does not have the **Pin**, **Archive**, and **Continue on** actions.
+- A bot does not have the **Pin**, **Archive**, and **Continue on** actions. To move a bot to another computer, drag it onto a host in the Cockpit.
 
 ## Chats
 

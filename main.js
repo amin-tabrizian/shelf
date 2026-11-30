@@ -1112,6 +1112,50 @@ function reId(dir, oldId, newId) {
     (err, _out, errOut) => resolve(err ? { error: (errOut || err.message).trim().split("\n").pop() } : { ok: true })));
 }
 
+// A bot's or a chat's own folder (see BOT_DIR_RE, CHAT_DIR_RE) and its Claude memory, copied to the same place on
+// another host or this Mac (under the home folder there), before its conversation moves there (see continueOn): so
+// no folder is asked for, and a bot keeps its instructions, settings, files and memory. A bot whose folder name is
+// there already: refused. A chat's folder there already (moved back): written over. { dir, made } or { error }.
+// undo: remove a folder an earlier call made (its conversation did not move).
+async function hostHome(host) {
+  if (!remoteHome.has(host)) {
+    const r = await ssh(host, "echo $HOME");
+    if (r.code === 0 && r.out.trim()) remoteHome.set(host, r.out.trim());
+  }
+  return remoteHome.get(host) || "";
+}
+ipcMain.handle("shelf-dir-copy", async (e, from, cwd, to, undo) => {
+  const p = panelOf(e);
+  from = from || ""; to = to || "";
+  const m = /\/\.cache\/shelf\/(bots|chats)\/([^/]+)$/.exec(cwd || "");
+  if (!m || !(BOT_DIR_RE.test(cwd) || CHAT_DIR_RE.test(cwd))) return { error: "Not a bot's or a chat's folder." };
+  const home = to ? await hostHome(to) : HOME;
+  if (!home) return { error: `${to} does not answer.` };
+  const parent = `${home}/.cache/shelf/${m[1]}`, dest = `${parent}/${m[2]}`;
+  const sh = (host, cmd) => host ? ssh(host, cmd) : new Promise((resolve) => execFile("/bin/bash", ["-c", cmd], { env: cleanEnv(), maxBuffer: 1 << 20 },
+    (err, out, errOut) => resolve({ code: err ? 1 : 0, out: out || "", err: errOut || (err ? err.message : "") })));
+  if (undo) { if (BOT_DIR_RE.test(dest) || CHAT_DIR_RE.test(dest)) await sh(to, `rm -rf ${shq(dest)}`); return { ok: true }; }
+  const srcCfg = from ? hostConfig(p, from) : localConfig(p), dstCfg = to ? hostConfig(p, to) : localConfig(p);
+  if (!srcCfg || !dstCfg) return { error: "This workspace has no sessions on this Mac (see Settings)." };
+  const cfg = (host, c) => (host ? remoteDir(c) : shq(c));
+  const srcProj = `${cfg(from, srcCfg)}/projects/${shq(projectDirName(cwd))}`, dstProj = `${cfg(to, dstCfg)}/projects/${shq(projectDirName(dest))}`;
+  const check = await sh(to, `if [ -e ${shq(dest)} ]; then echo SHELF-THERE; fi; mkdir -p ${shq(parent)} ${dstProj}`);
+  if (check.code !== 0) return { error: (check.err || `Could not reach ${to || "this Mac"}.`).trim().split("\n").pop() };
+  const there = check.out.includes("SHELF-THERE");
+  if (there && m[1] === "bots") return { error: `A bot's folder named ${m[2]} is already on ${to || "this Mac"}.` };
+  // tar from one side, through this Mac, into the other (this Mac's own tar: no macOS metadata, see TAR).
+  const side = (host, cmd) => (host ? `${sshCmd(host)} ${shq(REMOTE_PATH + cmd)}` : `/bin/bash -c ${shq(cmd)}`);
+  const tar = (host) => (host ? "tar" : TAR);
+  let r = await pipeline(`${side(from, `${tar(from)} -czf - -C ${shq(path.posix.dirname(cwd))} ${shq(m[2])}`)} | ${side(to, `${tar(to)} -xzf - -C ${shq(parent)}`)}`);
+  if (r.error) { if (!there) await sh(to, `rm -rf ${shq(dest)}`); return r; }
+  const mem = await sh(from, `test -d ${srcProj}/memory && echo SHELF-MEM`);
+  if (mem.out.includes("SHELF-MEM")) {
+    r = await pipeline(`${side(from, `${tar(from)} -czf - -C ${srcProj} memory`)} | ${side(to, `${tar(to)} -xzf - -C ${dstProj}`)}`);
+    if (r.error) { if (!there) await sh(to, `rm -rf ${shq(dest)}`); return r; }
+  }
+  return { dir: dest, made: !there };
+});
+
 // Copy a session from this Mac to a host, into the project folder for remoteCwd, so
 // `claude --resume <id>` there continues it. The Mac copy is not changed.
 ipcMain.handle("copy-to-host", async (e, id, host, remoteCwd) => {

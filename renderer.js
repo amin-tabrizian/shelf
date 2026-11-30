@@ -900,15 +900,20 @@ async function continueOn(s, host, stay = false) {
   if (info && !info.kept && !t?.alive) {
     if (!confirm(`"${s.title}" is running on ${where} in another window. Copy it to ${hostLabel(host)} anyway? The two copies will differ.`)) return;
   } else if ((info || t?.alive) && !stay && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
-  const known = [...new Set(allSessions().filter((x) => x.host === host).map((x) => x.cwd))];
-  const guess = known.find((c) => baseName(c) === baseName(s.cwd)) || known[0] || "";
-  const cwd = await ask(`Folder on ${hostLabel(host)} to continue "${s.title}" in. It should hold the same project files.`, guess, known);
-  if (!cwd) return;
+  // A bot or a chat: no folder asked; its own goes with it, to the same place there (see shelf-dir-copy).
+  const own = !!(s.bot || s.chat);
+  let cwd = "";
+  if (!own) {
+    const known = [...new Set(allSessions().filter((x) => x.host === host && !x.bot && !x.chat).map((x) => x.cwd))];
+    const guess = known.find((c) => baseName(c) === baseName(s.cwd)) || known[0] || "";
+    cwd = await ask(`Folder on ${hostLabel(host)} to continue "${s.title}" in. It should hold the same project files.`, guess, known);
+    if (!cwd) return;
+  }
   if (t?.alive) window.api.termKill(s.id);
   if (info?.kept) await (s.host ? window.api.remoteStop(s.host, s.sid) : window.api.localStop(s.id));
   const sid = s.host ? s.sid : s.id;
-  const r = await movingTo(s, hostLabel(host), () => s.host ? window.api.copyHostToHost(s.host, sid, host, expandRemote(host, cwd))
-    : window.api.copyToHost(s.id, host, expandRemote(host, cwd)));
+  const r = await movingTo(s, hostLabel(host), () => ownDirFirst(s, host, own, expandRemote(host, cwd), (dir) => s.host
+    ? window.api.copyHostToHost(s.host, sid, host, dir) : window.api.copyToHost(s.id, host, dir)));
   if (r.error) { alert(`Could not copy the session to ${host}:\n${r.error}`); return; }
   ckMovedTo(s, r.id); // (the copy has a new ID: see reId in main.js)
   await pollHost(host);
@@ -919,6 +924,16 @@ async function continueOn(s, host, stay = false) {
   if (stay) startHidden(moved);
   else { selectConn(host); openSession(id); }
   ckRelink(s.id, moved); // (its connections in the Cockpit go with it)
+}
+// A bot's or a chat's folder (and memory) copied first, to the same place on host ("": this Mac); then its
+// conversation, into it (copy(dir)). Its conversation not copied: the folder made for it goes again.
+async function ownDirFirst(s, host, own, dir, copy) {
+  if (!own) return copy(dir);
+  const d = await window.api.shelfDirCopy(s.host || "", s.cwd, host);
+  if (d.error) return d;
+  const r = await copy(d.dir);
+  if (r.error && d.made) window.api.shelfDirCopy(s.host || "", s.cwd, host, true);
+  return r;
 }
 // Start a session without showing it (the view stays as it is): it runs, as if opened and left.
 function startHidden(s) {
@@ -961,12 +976,16 @@ async function continueHere(s, stay = false) {
   } else if ((info || terms.get(s.id)?.alive) && !stay) {
     if (!confirm(`"${s.title}" is running on ${s.label}. Stop it there and continue on this Mac?`)) return;
   }
-  const local = sessions.find((x) => baseName(x.cwd) === baseName(s.cwd))?.cwd;
-  const folder = await window.api.pickFolder(local || "~");
-  if (!folder) return;
+  const own = !!(s.bot || s.chat); // (a bot or a chat: no folder asked, see continueOn)
+  let folder = "";
+  if (!own) {
+    const local = sessions.find((x) => baseName(x.cwd) === baseName(s.cwd))?.cwd;
+    folder = await window.api.pickFolder(local || "~");
+    if (!folder) return;
+  }
   if (terms.get(s.id)?.alive) window.api.termKill(s.id);
   if (info?.kept) await window.api.remoteStop(s.host, s.sid);
-  const r = await movingTo(s, "this Mac", () => window.api.copyFromHost(s.host, s.sid, folder));
+  const r = await movingTo(s, "this Mac", () => ownDirFirst(s, "", own, folder, (dir) => window.api.copyFromHost(s.host, s.sid, dir)));
   if (r.error) { alert(`Could not copy the session from ${s.host}:\n${r.error}`); return; }
   ckMovedTo(s, r.id); // (the copy has a new ID: see reId in main.js)
   await refresh();
@@ -5819,6 +5838,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.428.0", items: [
+    "Moving a bot or a chat to another host (or this Mac) no longer asks for a folder: its own folder and memory go with it, to the same place there.",
+  ] },
   { v: "1.427.0", items: [
     "Chat view: a long pasted message sent while Claude works shows as queued, then as sent (before, it stayed dashed, though Claude had it).",
   ] },

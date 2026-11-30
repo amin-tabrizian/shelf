@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld("api", {
   copyToHost: call("copy-to-host"),
   copyFromHost: call("copy-from-host"),
   copyHostToHost: call("copy-host-to-host"),
+  shelfDirCopy: call("shelf-dir-copy"),
   localTmux: call("local-tmux"),
   localStop: call("local-stop"),
   localKeepSwitch: call("local-keep-switch"),
