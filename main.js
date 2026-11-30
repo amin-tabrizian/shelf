@@ -4572,7 +4572,7 @@ function chatItems(text) {
     if (e.type === "queue-operation") {
       // Claude Code queues its own notices too ("<task-notification>…", a background task done): not shown. One that
       // leaves with no text is the first in the queue (kept here to tell which).
-      let t = typeof e.content === "string" ? e.content.trim() : "";
+      let t = typeof e.content === "string" ? e.content.replace(/<\/?pasted_content[^>]*>/g, "").trim() : ""; // (a long paste: wrapped in a tag of Claude Code's)
       if (e.operation === "enqueue") { queue.push(t); if (t && !t.startsWith("<")) out.push({ who: "queued", t, ts }); continue; }
       if (!t) t = queue[0] || "";
       const i = queue.indexOf(t);
@@ -4585,7 +4585,8 @@ function chatItems(text) {
       // A message typed while Claude worked: it gets it as it goes on (not as a message of its own).
       // (Not one that starts with "<": Claude's own, such as a sub-agent's report, "<agent-message from=…>".)
       // (A slash command typed while Claude works runs at once, and shows as it ran: not again as queued.)
-      if (a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" && a.prompt.trim() && !/^[<\/]/.test(a.prompt.trim())) out.push({ who: "me", t: a.prompt.trim(), ts });
+      const q = a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" ? a.prompt.replace(/<\/?pasted_content[^>]*>/g, "").trim() : "";
+      if (q && !/^[<\/]/.test(q)) out.push({ who: "me", t: q, ts });
       // A goal's state (/goal): set (sentinel, not met), met, or cleared (sentinel, "met"); the checks between say
       // why it is not met yet (see "Stop hook feedback" below).
       else if (a.type === "goal_status") {

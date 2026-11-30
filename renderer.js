@@ -5819,6 +5819,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.427.0", items: [
+    "Chat view: a long pasted message sent while Claude works shows as queued, then as sent (before, it stayed dashed, though Claude had it).",
+  ] },
   { v: "1.426.0", items: [
     "Chat view: a message sent after the session's connection dropped reconnects it first, then goes to Claude (before, it went nowhere until you pressed Enter in the terminal).",
     "Phone notifications: none while you used Shelf on the Mac (or on a computer that has it as a host) in the last 10 minutes (was 2).",
