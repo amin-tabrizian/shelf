@@ -3,6 +3,27 @@
 A macOS app for working with many Claude Code sessions at once. Each session runs the real `claude` CLI, on your
 Mac or on a remote host over SSH.
 
+![A session in chat view, with the sidebar of sessions](docs/chat.png)
+
+## Screenshots
+
+**Terminal view:** the same session as Claude's own terminal.
+
+![A session in terminal view](docs/terminal.png)
+
+**Cockpit:** a live graph of your sessions and their status.
+
+![The Cockpit](docs/cockpit.png)
+
+**Phone:** your sessions from a phone's browser.
+
+<p>
+  <img src="docs/phone-list.png" alt="The session list on a phone" width="300">
+  <img src="docs/phone-chat.png" alt="A session in chat view on a phone" width="300">
+</p>
+
+The sessions in these screenshots are made-up examples.
+
 ## What it does
 
 - **Sidebar of sessions** — every Claude Code session, grouped by folder, with a live status dot (working, needs
