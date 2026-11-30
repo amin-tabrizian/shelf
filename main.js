@@ -3400,9 +3400,25 @@ function pushText(id, st) {
 // the last 2 minutes). Why not, or "".
 function inShelf() {
   if ([...phone.conns].some((c) => c.visible)) return "Shelf is in front on a phone";
-  try { if (BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 120) return "Shelf is in use on the Mac"; } catch {}
+  if (inUseHere()) return "Shelf is in use on the Mac";
+  try { if (Date.now() - fs.statSync(HERE_FILE).mtimeMs < 60000) return "Shelf is in use on another computer (over SSH)"; } catch {}
   return "";
 }
+// A Shelf window in front, the computer used in the last 2 minutes.
+function inUseHere() {
+  try { return !!BrowserWindow.getFocusedWindow() && require("electron").powerMonitor.getSystemIdleTime() < 120; } catch { return false; }
+}
+// Shelf in use on this computer tells the hosts of its open workspaces so (every 30 s), so they do not send
+// notifications to the phone meanwhile: the mark is the time of HERE_FILE on the host.
+const HERE_FILE = path.join(os.homedir(), ".cache", "shelf", "here");
+let hereBusy = false;
+setInterval(async () => {
+  if (hereBusy || !inUseHere()) return;
+  const hosts = [...new Set(state.openPanels.flatMap((id) => { const p = state.panels.find((x) => x.id === id); return p ? hostsOf(p) : []; }))];
+  if (!hosts.length) return;
+  hereBusy = true;
+  try { await Promise.all(hosts.map((h) => ssh(h, "mkdir -p ~/.cache/shelf && touch ~/.cache/shelf/here"))); } finally { hereBusy = false; }
+}, 30000);
 async function pushNotify(id, st, title) {
   pushKeys();
   if (!state.push.subs.length) return;

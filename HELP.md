@@ -410,7 +410,7 @@ The page on the phone has these parts:
 | Kind icons | At the top, as in the sidebar: **Sessions** (>_), **Bots**, and **Chats**. The list shows that kind. |
 | Session list | As the sidebar: **Active** (the sessions that run), **Pinned**, and **Projects** (touch a folder to show or hide its sessions, or its **＋** to start a new session in it). Each session has its status dot, and **∞** if it keeps running. Touch a session to open it. |
 | Update (↑) | At the top, only when a newer Shelf is in its GitHub release. Touch it, then confirm: Shelf installs the update where it runs and starts again, and the phone connects again. Shelf that runs from a source folder does not show it. |
-| Microphone | At the top, only when **Talk** is on in **Settings**. Touch it to start a conversation in speech with Shelf. Touch it again to stop. Refer to [Talk](#talk). |
+| Talk (wave) | At the top, only when **Talk** is on in **Settings**. Touch it to start a conversation in speech with Shelf. Touch it again to stop. Refer to [Talk](#talk). |
 | Search | The magnifier at the top. Type to see the sessions whose name or folder has the text. From 3 letters, Shelf also searches the conversations. Touch **✕** to close it. |
 | Workspace list | At the bottom. Shows only if you have more than one workspace. |
 | Machine list | At the bottom: This Mac and the hosts of the workspace. |
@@ -425,7 +425,7 @@ The page on the phone has these parts:
 | Photo icon | Choose photos, or take one. Shelf saves each photo where the session runs and types its path at Claude's prompt. Add your words, then send. |
 
 - To open the page like an app, touch **Share** in Safari, then **Add to Home Screen**. The icon is the Shelf icon. In the app, a link opens in iOS's browser: touch **Done** to come back. If you added the icon before Shelf 1.407, remove it and add it again.
-- Notifications: open Shelf from its Home Screen icon, touch **⚙**, then **Notifications**, and allow them. Shelf then tells you when a session finishes or asks you something, while no Shelf page is in front on a phone and you do not use a Shelf window on the Mac. A notification shows the session's name and the start of Claude's reply or question. Touch it to open that session. Notifications come only from the Shelf app on a Mac, not from a server.
+- Notifications: open Shelf from its Home Screen icon, touch **⚙**, then **Notifications**, and allow them. Shelf then tells you when a session finishes or asks you something, while no Shelf page is in front on a phone and you do not use a Shelf window on the Mac, or a Shelf on another computer that has this Mac as a host. A notification shows the session's name and the start of Claude's reply or question. Touch it to open that session. Notifications come only from the Shelf app on a Mac, not from a server.
 - A session that you read on the phone is not blue afterwards.
 - To scroll, move a finger up or down on the terminal.
 - The page has the colors that you chose in **Settings** > **Colors**. When you change them, the page changes too.
@@ -461,9 +461,9 @@ To set up Talk:
 
 To use Talk:
 
-1. In a Shelf window, click the microphone at the top right. On the phone page, touch the microphone at the top. The first time, the Mac or the browser asks for access to the microphone.
-2. Speak. The microphone has a color while the conversation continues, it pulses while the voice speaks, and it beats slowly while the voice works (it thinks, or waits for the answer of Claude). The chat of the session shows the requests and the answers.
-3. Click or touch the microphone again to stop.
+1. In a Shelf window, click the Talk button (a sound wave) at the top right. On the phone page, touch the sound wave at the top. The first time, the Mac or the browser asks for access to the microphone.
+2. Speak. The Talk button has a color while the conversation continues, it pulses while the voice speaks, and its bars rise and fall slowly while the voice works (it thinks, or waits for the answer of Claude). The chat of the session shows the requests and the answers.
+3. Click or touch the Talk button again to stop.
 
 - The role of the profile needs only the permission `bedrock:InvokeModel` for the model. For the bill (below), it also needs `ce:GetCostAndUsage`.
 - To see what AWS billed for the speech model, click **Get the bill** in **Settings** > **Talk**. Shelf shows the cost of each month (this month and the two months before), and the speech and text that make it. The bill comes from AWS Cost Explorer with the profile of Talk. Cost Explorer shows a cost approximately one day after the use, and AWS bills $0.01 for each request.

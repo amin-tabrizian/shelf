@@ -5819,6 +5819,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.422.0", items: [
+    "Talk: the button is a sound wave instead of a microphone; while the voice works, its bars rise and fall slowly.",
+    "Phone notifications: none while you use Shelf on another computer that has this Mac as a host (over SSH).",
+  ] },
   { v: "1.421.0", items: [
     "Phone notifications: a quick reply (a second or two) notifies too, about 15 s after it; before, it waited until the session turned blue.",
     "Phone notifications: Shelf's phone log says when one is planned, held back, or sent.",
