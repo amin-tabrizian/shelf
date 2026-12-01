@@ -5850,6 +5850,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.432.0", items: [
+    "Phone: the terminal button is now at the top of the list, in place of ↻ (the list updates by itself).",
+  ] },
   { v: "1.431.0", items: [
     "Phone terminal: ✕ at the top ends the shell; ‹ goes back and leaves it running.",
   ] },
