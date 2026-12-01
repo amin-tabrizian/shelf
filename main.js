@@ -894,6 +894,9 @@ const promptOf = (args) => (args.indexOf("--") >= 0 ? args[args.indexOf("--") + 
 // tmux session that outlives the connection; with it off, Claude stops when the connection closes.
 // A session that is already kept in tmux is always attached, so it can be reached again; if its keep alive
 // is off by now, it becomes a temporary tmux session ("shelfx-<id>") that tmux ends when Shelf detaches.
+// Shelf's tmux settings on a host: written each time and loaded into a running tmux, so fixes reach kept sessions.
+const remoteTmuxConf = () => `mkdir -p ~/.cache/shelf && case "$(tmux -V 2>/dev/null)" in "tmux 1."*) ` +
+  `printf '%s\\n' ${shq(TMUX_CONF)} ;; *) printf '%s\\n' ${shq(TMUX_CONF_NEW)} ;; esac > ~/.cache/shelf/tmux.conf && printf '%s' ${shq(STATUS_SH)} > ~/.cache/shelf/statusline.sh`;
 function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
   const claude = claudeCmd(args, file, config, host, cwd, prog);
   // If Claude stops with an error, keep its message on screen (tmux would close the window at once).
@@ -901,9 +904,7 @@ function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
   const inner = `env PROCESS_LAUNCHED_BY_Q=1 LANG=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 "$SHELL" -ilc ${shq(run)}`;
   const name = shq("shelf-" + sid), temp = shq("shelfx-" + sid);
   const keep = !!state.keepAlive[`${host}::${sid}`];
-  // Write the tmux settings each time and load them into a running tmux, so fixes reach kept sessions.
-  const conf = `mkdir -p ~/.cache/shelf && case "$(tmux -V 2>/dev/null)" in "tmux 1."*) ` +
-    `printf '%s\\n' ${shq(TMUX_CONF)} ;; *) printf '%s\\n' ${shq(TMUX_CONF_NEW)} ;; esac > ~/.cache/shelf/tmux.conf && printf '%s' ${shq(STATUS_SH)} > ~/.cache/shelf/statusline.sh`;
+  const conf = remoteTmuxConf();
   // Every session runs in tmux, as on this Mac, so keep alive can be switched either way without a restart: kept
   // ones in "shelf-<id>", the others in a temporary "shelfx-<id>" that tmux ends when Shelf disconnects. Without
   // tmux on the host, run without it (and without keep alive) instead of failing to start.
@@ -1652,7 +1653,22 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
     return;
   }
   let cmd;
-  if (shell) {
+  const tm = shell && typeof shell === "object" && /^shelfterm-[\w-]{1,40}$/.test(shell.tmux || "") ? shq(shell.tmux) : "";
+  if (tm) {
+    // The phone's terminal: a shell of the panel's account (as below) in Shelf's tmux there, so it keeps running when
+    // the phone goes away and opens again where it was (its history first, as a session's); `exit` ends it. Without
+    // tmux on a host, a plain shell.
+    const attach = (T) => `if ${T} has-session -t ${tm} 2>/dev/null; then ${T} set-option -t ${tm} mouse off >/dev/null 2>&1; ` +
+      `${T} capture-pane -p -e -J -S -50000 -E -1 -t ${tm} 2>/dev/null; printf '\\033[0m'; exec ${T} attach -t ${tm}; fi; `;
+    if (host) {
+      const inner = `exec ${configEnv(config, host)}"$SHELL" -l`;
+      cmd = [SSH, ...SSH_OPTS, "-t", host, REMOTE_PATH + `${cwd ? `cd ${remoteDir(cwd)} 2>/dev/null || cd` : "cd"}; export LANG=en_US.UTF-8 LC_CTYPE=en_US.UTF-8; ` +
+        `${remoteTmuxConf()}; if [ -x "$SHELF_TMUX" ]; then ${attach(TMUX)}exec ${TMUX} new-session -s ${tm} ${shq(inner)} \\; set-option -t ${tm} mouse off; fi; ${inner}`];
+    } else {
+      const T = `${shq(LOCAL_TMUX)} -u -L shelf`, inner = `exec ${configEnv(config)}"\${SHELL:-/bin/zsh}" -il`;
+      cmd = ["/bin/sh", "-c", `${attach(T)}exec ${T} -f ${shq(LOCAL_TMUX_CONF)} new-session -s ${tm} ${shq(inner)} \\; set-option -t ${tm} mouse off`];
+    }
+  } else if (shell) {
     // A shell of the panel's account: `claude` typed in it uses the panel's configuration folder too.
     cmd = host
       ? [SSH, ...SSH_OPTS, "-t", host, `${cwd ? `cd ${shq(cwd)} 2>/dev/null || cd` : "cd"}; export LANG=en_US.UTF-8 LC_CTYPE=en_US.UTF-8; ` +
@@ -4204,6 +4220,23 @@ function phoneConn(ws) {
     await startTerm(owner, id, row.cwd, args, n(m.rows, 5, 300, 40), n(m.cols, 20, 500, 80), host || undefined, false, tk);
     if (c.owner !== owner) { const t = terms.get(tk); if (t && t.owner === owner) { terms.delete(tk); t.proc.kill(); } }
   };
+  // Terminal on the phone: a shell on the machine the list shows (this Mac or a host), of its workspace's account, in
+  // the folder new sessions start in there. One for each workspace and machine; see startTerm.
+  const termOpen = async (m) => {
+    stop();
+    const owner = { id: "phone-" + c.n, panel: "default", isDestroyed: () => c.closed || c.owner !== owner,
+      send: (ch, _key, a) => { if (ch === "term-data") say({ t: "data", d: a }); else if (ch === "term-exit") say({ t: "exit", code: a }); } };
+    c.owner = owner;
+    const p = panelById(String(m.panel || "")), host = hostsOf(p).includes(m.host) ? m.host : "";
+    owner.panel = p.id;
+    c.host = host; // (where a photo sent from the phone goes)
+    const tmux = host ? phoneHostTmux.get(host) !== false : !!LOCAL_TMUX;
+    const start = host ? p.hosts.find((h) => h.host === host)?.start || "" : expand(p.localStart || "~");
+    const n = (v, lo, hi, d) => { const x = Math.round(Number(v)); return x >= lo && x <= hi ? x : d; };
+    await startTerm(owner, "shell:" + tk, start, [], n(m.rows, 5, 300, 40), n(m.cols, 20, 500, 80), host || undefined,
+      tmux ? { tmux: "shelfterm-" + p.id } : true, tk);
+    if (c.owner !== owner) { const t = terms.get(tk); if (t && t.owner === owner) { terms.delete(tk); t.proc.kill(); } }
+  };
   ws.onText = (text) => {
     let m;
     try { m = JSON.parse(text); } catch { return; }
@@ -4214,6 +4247,7 @@ function phoneConn(ws) {
     else if (m.t === "list") list(m).catch(() => {});
     else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, panel: m.panel, host: m.host, ids: [] })); // (panel, host: the page takes only its own list's)
     else if (m.t === "open") open(m).catch(() => {});
+    else if (m.t === "term") termOpen(m).catch(() => {});
     else if (m.t === "in") { if (typeof m.d === "string" && m.d.length <= 100000) terms.get(tk)?.proc.stdin.write(m.d); }
     else if (m.t === "size") { const r = Math.round(Number(m.rows)), k = Math.round(Number(m.cols)); if (r >= 5 && r <= 300 && k >= 20 && k <= 500) terms.get(tk)?.proc.stdio[3].write(`${r} ${k}\n`); }
     else if (m.t === "close") stop();
