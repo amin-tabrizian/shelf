@@ -5850,6 +5850,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.435.0", items: [
+    "Phone notifications: fewer while you use Shelf on another computer that has this Mac as a host.",
+  ] },
   { v: "1.434.0", items: [
     "The grey Shelf icon is back, in the app, on the phone, and in the Dock and Finder (from the next start).",
   ] },

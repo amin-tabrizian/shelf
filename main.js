@@ -3522,7 +3522,7 @@ function pushText(id, st) {
 function inShelf() {
   if ([...phone.conns].some((c) => c.visible)) return "Shelf is in front on a phone";
   if (inUseHere()) return "Shelf is in use on the Mac";
-  try { if (Date.now() - fs.statSync(HERE_FILE).mtimeMs < 60000) return "Shelf is in use on another computer (over SSH)"; } catch {}
+  try { if (Date.now() - fs.statSync(HERE_FILE).mtimeMs < HERE_FOR) return "Shelf is in use on another computer (over SSH)"; } catch {}
   return "";
 }
 // A Shelf window in front, the computer used in the last 10 minutes (a long reply can take that long to read or wait for).
@@ -3532,13 +3532,17 @@ function inUseHere() {
 // Shelf in use on this computer tells the hosts of its open workspaces so (every 30 s), so they do not send
 // notifications to the phone meanwhile: the mark is the time of HERE_FILE on the host.
 const HERE_FILE = path.join(os.homedir(), ".cache", "shelf", "here");
-let hereBusy = false;
-setInterval(async () => {
-  if (hereBusy || !inUseHere()) return;
+const HERE_FOR = 3 * 60 * 1000; // a mark counts this long (it comes every 30 s; a slow connection can delay a few)
+// Each host on its own: one slow or unreachable host does not hold up the mark on the others.
+const hereBusy = new Set();
+setInterval(() => {
+  if (!inUseHere()) return;
   const hosts = [...new Set(state.openPanels.flatMap((id) => { const p = state.panels.find((x) => x.id === id); return p ? hostsOf(p) : []; }))];
-  if (!hosts.length) return;
-  hereBusy = true;
-  try { await Promise.all(hosts.map((h) => ssh(h, "mkdir -p ~/.cache/shelf && touch ~/.cache/shelf/here"))); } finally { hereBusy = false; }
+  for (const h of hosts) {
+    if (hereBusy.has(h)) continue;
+    hereBusy.add(h);
+    ssh(h, "mkdir -p ~/.cache/shelf && touch ~/.cache/shelf/here").finally(() => hereBusy.delete(h));
+  }
 }, 30000);
 async function pushNotify(id, st, title) {
   pushKeys();
