@@ -4284,6 +4284,14 @@ function phoneConn(ws) {
       tmux ? { tmux: "shelfterm-" + p.id } : true, tk);
     if (c.owner !== owner) { const t = terms.get(tk); if (t && t.owner === owner) { terms.delete(tk); t.proc.kill(); } }
   };
+  // The phone terminal's ✕: ends that shell (its tmux session), as `exit` would, also with a program running in it.
+  const termEnd = async (m) => {
+    stop();
+    const p = panelById(String(m.panel || "")), host = hostsOf(p).includes(m.host) ? m.host : "", s = "shelfterm-" + p.id;
+    if (!/^shelfterm-[\w-]{1,40}$/.test(s)) return;
+    if (host) await ssh(host, `${TMUX} kill-session -t ${shq(s)} 2>/dev/null; true`);
+    else if (LOCAL_TMUX) try { execFileSync(LOCAL_TMUX, ["-L", "shelf", "kill-session", "-t", s], { timeout: 3000 }); } catch {}
+  };
   ws.onText = (text) => {
     let m;
     try { m = JSON.parse(text); } catch { return; }
@@ -4297,6 +4305,7 @@ function phoneConn(ws) {
     else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, panel: m.panel, host: m.host, ids: [] })); // (panel, host: the page takes only its own list's)
     else if (m.t === "open") open(m).catch(() => {});
     else if (m.t === "term") termOpen(m).catch(() => {});
+    else if (m.t === "term-end") termEnd(m).catch(() => {});
     else if (m.t === "in") { if (typeof m.d === "string" && m.d.length <= 100000) terms.get(tk)?.proc.stdin.write(m.d); }
     else if (m.t === "size") { const r = Math.round(Number(m.rows)), k = Math.round(Number(m.cols)); if (r >= 5 && r <= 300 && k >= 20 && k <= 500) terms.get(tk)?.proc.stdio[3].write(`${r} ${k}\n`); }
     else if (m.t === "close") stop();

@@ -5850,6 +5850,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.431.0", items: [
+    "Phone terminal: ✕ at the top ends the shell; ‹ goes back and leaves it running.",
+  ] },
   { v: "1.430.0", items: [
     "Phone: a terminal button beside ⚙ opens a shell on the machine the list shows. It keeps running when you leave; type exit to end it.",
     "Phone: ⚙ > Usage shows your Claude plan limits and when they reset.",
