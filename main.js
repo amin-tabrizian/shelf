@@ -2800,11 +2800,13 @@ function seenUpTo(id, at) {
 const shownBy = new Map(); // webContents id -> session ids on screen there
 // What each window shows for its sessions (id -> [status, done with background work]): the phone page shows the same.
 const winStatus = new Map(); // webContents id -> that map
-ipcMain.on("status-report", (e, m) => { if (isMap(m)) { winStatus.set(e.sender.id, m); pushWatch(m); } });
-const shownStatus = (id) => {
-  for (const [wc, m] of winStatus) if (wins.has(wc) && Object.prototype.hasOwnProperty.call(m, id)) return m[id];
+ipcMain.on("status-report", (e, m) => { if (isMap(m)) { winStatus.set(e.sender.id, m); pushWatch(m, e.sender.id); } });
+// The window whose report counts for a session (one in the lists of two windows): the first that has it.
+const reporterOf = (id) => {
+  for (const [wc, m] of winStatus) if (wins.has(wc) && Object.prototype.hasOwnProperty.call(m, id)) return wc;
   return null;
 };
+const shownStatus = (id) => { const wc = reporterOf(id); return wc === null ? null : winStatus.get(wc)[id]; };
 ipcMain.handle("ck-others", (e, shown) => {
   shownBy.set(e.sender.id, Array.isArray(shown) ? shown : []);
   const others = [...shownBy].filter(([id]) => id !== e.sender.id && wins.has(id)).flatMap(([, v]) => v);
@@ -3491,13 +3493,17 @@ async function pushNotify(id, st, title) {
 // right after working (one on a window's screen, or open on a phone, is seen, so not done: it still notifies when
 // you are not in Shelf), and stays so PUSH_WAIT. (Not at the first report: those that were so before Shelf started.)
 const pushWas = new Map(), pushTimers = new Map(), pushReply = new Map(); // id -> status last reported; id -> its wait; id -> when Claude last wrote
-function pushWatch(m) {
+function pushWatch(m, wc) {
   const subs = isMap(state.push) && Array.isArray(state.push.subs) && state.push.subs.length; // (logged only with a phone to tell)
   for (const [id, v] of Object.entries(m)) {
+    // Only the window the phone page follows for it (see shownStatus): two windows' reports of one session, in turn,
+    // looked like changes.
+    if (reporterOf(id) !== wc) continue;
     const st = Array.isArray(v) ? v[0] : "", was = pushWas.get(id);
-    // A new reply while it is not working: done too (a turn of a second or two is never seen working).
+    // A new reply while it is not working: done too (a turn of a second or two is never seen working). The newest
+    // time stays: a report without it (0) and then with it again is not a new reply.
     const reply = Array.isArray(v) ? Number(v[5]) || 0 : 0, before = pushReply.get(id);
-    pushReply.set(id, reply);
+    pushReply.set(id, Math.max(reply, before || 0));
     const replied = before !== undefined && reply > before && st !== "working" && st !== "input";
     if (st === was && !(replied && !pushTimers.has(id))) continue;
     pushWas.set(id, st);
