@@ -3049,7 +3049,6 @@ ipcMain.handle("open-settings", () => openSettings());
 // Check and save the panels from the settings window. Windows of removed panels close; open windows update.
 const CONFIG_RE = /^(~\/|\/)[^\0\n]*$/;
 ipcMain.handle("panels-save", (_e, list) => savePanels(list));
-// (Also from the phone's Workspaces: see "ws-save" there.)
 function savePanels(list) {
   if (!Array.isArray(list) || !list.length || list[0].id !== "default") return { error: "The Default workspace is missing." };
   if (list.length > MAX_PANELS) return { error: `Shelf has up to ${MAX_PANELS} workspaces.` };
@@ -4293,10 +4292,8 @@ function phoneConn(ws) {
       panels: phonePanels(),
       push: b64u(pushKeys().pub) }); // (push: Shelf's key, for the page's subscription: see pushNotify)
     else if (m.t === "list") list(m).catch(() => {});
-    // Settings on the phone: Usage, and Workspaces (as the Mac's Settings: the same fields and checks, see savePanels).
+    // Settings on the phone: Usage. (Workspaces are changed only in the Mac's Settings; the phone only uses them.)
     else if (m.t === "usage") allUsage().then((items) => say({ t: "usage", items }), () => say({ t: "usage", items: [] }));
-    else if (m.t === "ws-get") say({ t: "ws", panels: state.panels, max: MAX_PANELS });
-    else if (m.t === "ws-save") { const r = savePanels(m.panels); say({ t: "ws-saved", ...(r.error ? { error: r.error } : {}) }); }
     else if (m.t === "search") search(m).catch(() => say({ t: "search", q: m.q, panel: m.panel, host: m.host, ids: [] })); // (panel, host: the page takes only its own list's)
     else if (m.t === "open") open(m).catch(() => {});
     else if (m.t === "term") termOpen(m).catch(() => {});
