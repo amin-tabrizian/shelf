@@ -5850,8 +5850,8 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
-  { v: "1.433.0", items: [
-    "A new icon for Shelf: the top book in blue to pink, white books under it, on black. It changes in the app, on the phone, and in the Dock and Finder (from the next start).",
+  { v: "1.434.0", items: [
+    "The grey Shelf icon is back, in the app, on the phone, and in the Dock and Finder (from the next start).",
   ] },
   { v: "1.432.0", items: [
     "Phone: the terminal button is now at the top of the list, in place of ↻ (the list updates by itself).",

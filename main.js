@@ -5112,34 +5112,27 @@ const template = () => [
 ];
 const buildMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(template()));
 
-// ---- icon: from here to "icon end", build-app.sh draws Shelf.app's icon with this code too ----
-// App icon: the Shelf logo (a stack of three books, a >_ prompt cut into the top one) on a flat square. The same
-// shapes and colors as the logo on the home screen (index.html) and the phone (phone.html).
-// ICON_LOOK picks the colors: "color" (the top book in a blue to pink gradient, white books under it, on black), or
-// "grey" (the icon before 1.433: grey books on dark grey), kept to go back to. To go back: "grey" here, and the
-// grey fills in index.html and phone.html (#a8a8ae, #8a8a92, #6e6e76 from the top, cut-out #151515).
-const ICON_LOOK = "color";
-const ICON_LOOKS = {
-  grey: { bg: "#1e1e1e", // the dark of the Terminal app icon
-    logo: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 120"><rect x="10" y="84" width="110" height="30" rx="8" fill="#6e6e76"/><rect x="20" y="50" width="98" height="30" rx="8" fill="#8a8a92"/><rect x="4" y="16" width="104" height="30" rx="8" fill="#a8a8ae"/><path d="M22 24L32 31L22 38M40 38H56" fill="none" stroke="#1e1e1e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
-  color: { bg: "#000000",
-    logo: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 120"><defs><linearGradient id="t" gradientUnits="userSpaceOnUse" x1="4" y1="46" x2="108" y2="16"><stop offset="0" stop-color="#3f7bf2"/><stop offset=".5" stop-color="#7a5ce6"/><stop offset="1" stop-color="#f2455f"/></linearGradient></defs><rect x="10" y="84" width="110" height="30" rx="8" fill="#c9c9d1"/><rect x="20" y="50" width="98" height="30" rx="8" fill="#ffffff"/><rect x="4" y="16" width="104" height="30" rx="8" fill="url(#t)"/><path d="M22 24L32 31L22 38M40 38H56" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
-}; // (the cut-out has the icon's background color)
+// App icon: the Shelf logo (a stack of three books, a >_ prompt cut into the top one) on a flat dark square. The same
+// shapes as the logo on the home screen (index.html). Drawn once into userData; build-app.sh uses the file.
+const SHELF_LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 120"><rect x="10" y="84" width="110" height="30" rx="8" fill="#6e6e76"/><rect x="20" y="50" width="98" height="30" rx="8" fill="#8a8a92"/><rect x="4" y="16" width="104" height="30" rx="8" fill="#a8a8ae"/><path d="M22 24L32 31L22 38M40 38H56" fill="none" stroke="#1e1e1e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; // the cut-out uses the icon background color // the cut-out uses the icon background color
+const ICON_FILE = "shelf-icon-flat.png"; // rounded, with margins: shown as is in the Dock while Shelf runs
+const ICON_FULL = "shelf-icon-full.png"; // full square: for Shelf.app (build-app.sh); macOS rounds it itself.
+// An icon file with its own rounded corners and margins gets glass shading on its shapes from macOS 26;
+// a full square gets only the thin rim that other apps get (seen by testing, not documented).
 
 // full = false: an 824 px rounded square in a 1024 px canvas (the macOS icon grid). full = true: the
 // same picture scaled to fill the canvas.
 async function drawIcon(full) {
-  const look = ICON_LOOKS[ICON_LOOK];
   const w = new BrowserWindow({ show: false });
   try {
     await w.loadURL("data:text/html,<canvas></canvas>");
-    const logo = "data:image/svg+xml;base64," + Buffer.from(look.logo).toString("base64");
+    const logo = "data:image/svg+xml;base64," + Buffer.from(SHELF_LOGO).toString("base64");
     const url = await w.webContents.executeJavaScript(`(async () => {
       const img = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = ${JSON.stringify(logo)}; });
       const c = document.createElement("canvas"); c.width = c.height = 1024;
       const g = c.getContext("2d");
       if (${!!full}) { g.translate(-100 * 1024 / 824, -100 * 1024 / 824); g.scale(1024 / 824, 1024 / 824); }
-      g.fillStyle = ${JSON.stringify(look.bg)};
+      g.fillStyle = "#1e1e1e"; /* the dark of the Terminal app icon */
       if (${!!full}) g.fillRect(100, 100, 824, 824); else { g.beginPath(); g.roundRect(100, 100, 824, 824, 185); g.fill(); }
       g.drawImage(img, 197, 221, 630, 582);
       return c.toDataURL("image/png");
@@ -5149,14 +5142,9 @@ async function drawIcon(full) {
     w.destroy();
   }
 }
-// ---- icon end ----
-const ICON_FILE = "shelf-icon-flat.png"; // rounded, with margins: shown as is in the Dock while Shelf runs
-const ICON_FULL = "shelf-icon-full.png"; // full square: for Shelf.app and the phone's home screen; macOS rounds it itself.
-// An icon file with its own rounded corners and margins gets glass shading on its shapes from macOS 26;
-// a full square gets only the thin rim that other apps get (seen by testing, not documented).
 
-// Shelf.app's own icon (Finder, the Dock, Launchpad), made new from the full square: an update changes the colors
-// there too, without a new Shelf.app. With macOS's own tools (sips, iconutil); the Dock shows it from the next start.
+// Shelf.app's own icon (Finder, the Dock, Launchpad), made new from the full square: Shelf 1.433 wrote its color icon
+// there, and this puts the grey one back. With macOS's own tools (sips, iconutil); the Dock shows it from the next start.
 async function setBundleIcon(full) {
   const bundle = path.resolve(process.execPath, "../../..");
   if (!bundle.endsWith(".app")) return;
@@ -5182,18 +5170,18 @@ async function setBundleIcon(full) {
 async function setDockIcon() {
   if (process.platform !== "darwin") return;
   // In Shelf.app, macOS draws the app's own icon (with the edge it gives every app); replacing it here
-  // would make the Dock icon change when Shelf starts. Still draw the files (the phone's home screen uses one).
+  // would make the Dock icon change when Shelf starts. Still draw the files, which build-app.sh uses.
   const inBundle = process.execPath.includes("/Shelf.app/");
   const out = path.join(app.getPath("userData"), ICON_FILE);
   try {
-    // Drawn again when the colors changed (ICON_LOOK): the files, and Shelf.app's icon.
-    const again = state.iconLook !== ICON_LOOK;
+    // After Shelf 1.433 (its color icon, state.iconLook): the grey one drawn again, and put into Shelf.app.
+    const again = "iconLook" in state;
     if (again || !fs.existsSync(out)) fs.writeFileSync(out, await drawIcon(false));
     const full = path.join(app.getPath("userData"), ICON_FULL);
     if (again || !fs.existsSync(full)) fs.writeFileSync(full, await drawIcon(true));
     if (again) {
       if (inBundle) await setBundleIcon(full);
-      state.iconLook = ICON_LOOK;
+      delete state.iconLook;
       saveState();
     }
     const icon = nativeImage.createFromPath(out);
