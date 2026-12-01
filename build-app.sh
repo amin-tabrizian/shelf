@@ -110,8 +110,19 @@ ditto "$ELECTRON" "$APP"
   || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Shelf" "$PLIST"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.shelf.app" "$PLIST"
 
-# Icon: the full-square Shelf icon the app draws on first start (see drawIcon in main.js), or the Terminal icon.
-ICON_PNG="$HOME/Library/Application Support/Shelf/shelf-icon-full.png"
+# Icon: the full-square Shelf icon, drawn here with the app's own code (drawIcon in main.js, between its "icon"
+# lines), so it has the colors of this build; else the one the app drew on its start, or the Terminal icon.
+ICON_PNG="$(mktemp -d)/shelf-icon-full.png"
+cat > "$(dirname "$ICON_PNG")/draw.js" <<'DRAW'
+const { app, BrowserWindow } = require("electron"), fs = require("fs");
+const [src, out] = process.argv.slice(-2), text = fs.readFileSync(src, "utf8");
+const code = text.slice(text.indexOf("// ---- icon:"), text.indexOf("// ---- icon end ----"));
+const drawIcon = new Function("BrowserWindow", "Buffer", code + "\nreturn drawIcon;")(BrowserWindow, Buffer);
+app.dock?.hide();
+app.whenReady().then(async () => { try { fs.writeFileSync(out, await drawIcon(true)); } catch {} app.quit(); });
+DRAW
+"$SRC/node_modules/.bin/electron" "$(dirname "$ICON_PNG")/draw.js" "$SRC/main.js" "$ICON_PNG" >/dev/null 2>&1 || true
+[ -s "$ICON_PNG" ] || ICON_PNG="$HOME/Library/Application Support/Shelf/shelf-icon-full.png"
 [ -f "$ICON_PNG" ] || ICON_PNG="$(mktemp -d)/terminal.png"
 [ -f "$ICON_PNG" ] || sips -s format png -Z 512 \
   /System/Applications/Utilities/Terminal.app/Contents/Resources/Terminal.icns --out "$ICON_PNG" >/dev/null
