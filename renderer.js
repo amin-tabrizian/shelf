@@ -5850,6 +5850,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.438.0", items: [
+    "Phone (on the Home Screen): the page fills the whole screen, from behind the status bar to just above the home bar.",
+  ] },
   { v: "1.437.0", items: [
     "Phone (on the Home Screen): Shelf's color goes up behind the status bar, with no black strip at the top. Remove and add it to the Home Screen again if the strip stays.",
   ] },

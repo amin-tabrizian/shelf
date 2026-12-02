@@ -26,6 +26,8 @@
   /* As tall as the part of the screen the keyboard leaves free (set from the visual viewport, below). */
   body { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  /* On the Home Screen the page goes under the status bar, and iOS 26 blurs a band a little below it: the page starts under the band (taken as a fifth of the status bar's height: iOS does not say how tall the band is). */
+  @media (display-mode: standalone) { body { padding-top: calc(env(safe-area-inset-top) * 1.2); } }
   .hidden { display: none !important; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-height: 48px; }
@@ -93,7 +95,7 @@
   .dot.done.bg::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 5px; height: 5px; border-radius: 50%; background: #a8a8ae; box-shadow: 0 0 0 1.5px #151515; }
   .dot.input { background: #e3a03a; }
   @keyframes pulse { 50% { opacity: 0.45; } }
-  #machine { flex: none; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  #machine { flex: none; display: flex; gap: 8px; padding: 10px 18px max(10px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ border-top: 1px solid var(--line); }
   #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: #1f1f1f; border-color: #262626; color: #bdbdbd; border-radius: 10px; }
   #sheet .row.off { color: var(--dim); }
   /* The workspace and the machine: Shelf's own menu (a sheet from the bottom), not iOS's pop-up for a drop-down. */
@@ -395,10 +397,16 @@ let chatTouch = false, chatTouchEnd = 0; // (a finger on the chat: see its touch
 function chatHeld() { return chatTouch || Date.now() - chatTouchEnd < 800; }
 function fitPage() {
   const keep = chatAtEnd;
-  if (vv) { document.body.style.height = vv.height + "px"; window.scrollTo(0, 0); }
+  // On the Home Screen (iOS 26), with the page under the status bar: iOS gives a height short by the status bar's
+  // until the keyboard has come up once, so the page ended early. There, with no keyboard: the whole screen.
+  const app = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const screenH = innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  const kb = !!vv && vv.height < (app ? screenH - 150 : window.innerHeight - 120);
+  // (100vh: on the Home Screen it takes in the status bar; a height in px is cut off where iOS thinks the screen ends)
+  if (vv) { document.body.style.height = app && !kb ? "100vh" : vv.height + "px"; document.body.style.position = app && !kb ? "absolute" : ""; window.scrollTo(0, 0); }
   if (keep) requestAnimationFrame(() => { const c = $("chat"); c.scrollTop = c.scrollHeight; });
   // The keyboard up: no room kept for the home bar under the keys (the keyboard covers it).
-  document.body.classList.toggle("kb", !!vv && vv.height < window.innerHeight - 120);
+  document.body.classList.toggle("kb", kb);
   fitTerm();
 }
 function fitTerm() { if (term && !$("session").classList.contains("hidden")) try { fit.fit(); } catch {} }
