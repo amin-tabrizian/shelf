@@ -5850,6 +5850,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.437.0", items: [
+    "Phone (on the Home Screen): Shelf's color goes up behind the status bar, with no black strip at the top. Remove and add it to the Home Screen again if the strip stays.",
+  ] },
   { v: "1.436.0", items: [
     "Chat view of a host's session: reads that fail or are slow are noted in chat.log in Shelf's data folder, to find why a reply can show late.",
   ] },

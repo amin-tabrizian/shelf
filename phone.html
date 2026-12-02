@@ -9,6 +9,9 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-title" content="Shelf">
+<!-- (Added to the Home Screen: the page goes under the status bar, so its top is the page's color; body pads for it) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!--XTERM_CSS--><!-- (Shelf puts the terminal's styles here, in the page: a stylesheet to fetch first kept the page black when the tunnel held it) -->
 <style>
   /* The phone page of Shelf (Settings > Phone access; served by main.js): the session list, and one session's
