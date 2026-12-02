@@ -207,7 +207,7 @@
   .msg hr { border: 0; border-top: 1px solid #2b2b2b; margin: 8px 0; }
   .code { position: relative; }
   .code .copy { position: absolute; top: 5px; right: 5px; height: 28px; padding: 0 10px; font-size: 12.5px; color: #bdbdbd; background: #1f1f1f; }
-  .msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; overflow-x: auto; white-space: pre; font: 12.5px/1.45 Menlo, "SF Mono", monospace; }
+  .msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the screen's width) */ font: 12.5px/1.45 Menlo, "SF Mono", monospace; }
   .msg code { font: 13.5px Menlo, "SF Mono", monospace; color: var(--rose-hi); background: #242424; border-radius: 4px; padding: 1px 4px; }
   /* The model and effort, in the top bar (chat only); touched: a sheet to change them. */
   #meta { height: 30px; min-width: 36px; padding: 0 8px; border-radius: 15px; font-size: 18px; color: var(--dim); background: none; white-space: nowrap; }
@@ -1400,6 +1400,15 @@ function askDetail(lines, qi, q) {
 }
 // What the terminal underneath shows, looked at every 0.7 s: Claude at work ("esc to interrupt"), or asking something
 // (a box with "Esc to cancel"): its question and numbered choices, as buttons; a choice is its number, typed.
+// Something other than Claude asking in its terminal (Claude's screen not there yet: no prompt, footer or spinner),
+// such as a login check before it starts ("… credentials? [y/n]", "Password:"): its last lines, as a question that
+// is answered in the terminal.
+function notClaudeAsk(lines, working) {
+  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /\? for shortcuts|esc to interrupt|Esc to cancel/i.test(l))) return null;
+  const text = lines.map((l) => l.trim()).filter(Boolean);
+  if (!text.length || !/(\[[yn]\/[yn]\]|\([yn]\/[yn]\)|[?:])$/i.test(text[text.length - 1])) return null;
+  return { q: text.slice(-3).join(" ").slice(0, 400), detail: [], opts: [], other: true };
+}
 function screenNow() {
   const b = term.buffer.active, lines = [];
   for (let y = b.viewportY; y < b.viewportY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
@@ -1427,7 +1436,7 @@ function screenNow() {
     const end = last[last.length - 1], r = lines.findLastIndex((l) => /^\s*Review your answers\s*$/.test(l));
     if (r > 0 && end - r < 40 && CHOICE.test(strip(lines[end])) && lines.slice(Math.max(0, r - 3), r).some((l) => /✔ Submit/.test(l))) { review = r; h = end + 1; }
   }
-  if (h < 0) return { working, mode, ask: null, compacting };
+  if (h < 0) return { working, mode, ask: notClaudeAsk(lines, working), compacting };
   // A question with many answers: its choices are boxes ("[ ]", "[✔]": a number toggles one), and a row under them,
   // "Submit" (or "Next", in a form with more questions), goes on (as → does).
   const BOX = /^\[([^\]])\]\s*/, GO = /^(?:[❯›>]\s*)?(Submit|Next)$/;
@@ -1491,7 +1500,7 @@ function readScreen() {
       if (o.desc) b.append(el("span", "desc", o.desc));
       return b;
     };
-    a.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "detail code" : "detail", d.t)), el("div", "q", s.ask.q || "Claude asks:"),
+    a.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "detail code" : "detail", d.t)), el("div", "q", s.ask.other ? "The terminal asks (answer it there): " + s.ask.q : s.ask.q || "Claude asks:"),
       ...(s.ask.answers || []).map((t) => el("div", "answer", t)),
       ...(s.ask.opts.length ? [...s.ask.opts.map(pick), ...(s.ask.go ? [btn(s.ask.go, "first", () => send({ t: "in", d: "\x1b[C" }))] : [])]
         : [btn("Show the terminal", "first", () => setView(false))]));

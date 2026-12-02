@@ -669,7 +669,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 12px; color: var(--dim); background: #1f1f1f; border: 1px solid #333; border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .12s; }
 .cv-code:hover .cv-copy { opacity: 1; }
 .cv-copy:hover { color: var(--fg); }
-.cv-msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; overflow-x: auto; white-space: pre; font: 12px/1.45 "SF Mono", Menlo, monospace; }
+.cv-msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the chat's width: no sideways scrolling) */ font: 12px/1.45 "SF Mono", Menlo, monospace; }
 .cv-msg code { font: 12.5px var(--mono); color: var(--code); background: #242424; border-radius: 4px; padding: 1px 4px; }
 .cv-empty { color: var(--dim); text-align: center; font-size: 13px; padding: 12px; }
 .cv-working { color: #8a8a8a; font-size: 13px; }

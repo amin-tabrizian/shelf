@@ -2019,6 +2019,14 @@ function dialogShown(term) {
   return false;
 }
 
+// True when Claude's screen shows it at work: "esc to interrupt" in its footer (its last 4 lines with text), or its
+// spinner line above the prompt ("✻ Ruminating… (26s · …)") in its last 10. (As the chat view's cvScreenNow.)
+function workShown(term) {
+  const buf = term.buffer.active, lines = [];
+  for (let y = buf.baseY; y < buf.baseY + term.rows; y++) { const l = buf.getLine(y)?.translateToString(true) || ""; if (l.trim()) lines.push(l); }
+  return lines.slice(-4).some((l) => /esc to interrupt/i.test(l)) || lines.slice(-10).some((l) => /^\s*[^\w\s]\s+\w[\w ]*…\s*\(/.test(l));
+}
+
 function scheduleCheck(id) {
   if (checkTimers.has(id)) return;
   checkTimers.set(id, setTimeout(() => { checkTimers.delete(id); checkStatus(id); }, 250));
@@ -2038,7 +2046,8 @@ function checkStatus(id) {
   // title has not changed for a while and Claude's status file says idle, the file wins.
   const staleTitle = rl?.status === "idle" && Date.now() - t.titleAt > STALE_TITLE_MS;
   if (dialogShown(t.term) || rl?.status === "waiting") now = "input";
-  else if ((t.working && !staleTitle) || fileStatus(rl?.status) === "working") now = "working";
+  // (and the screen: on a host, Claude's status file can say idle for a while as it works, and the title not move)
+  else if ((t.working && !staleTitle) || fileStatus(rl?.status) === "working" || workShown(t.term)) now = "working";
   // Finished, not viewed yet, wins over background work (see applyLive).
   else if ((before === "working" || before === "done" || unseenReply(id, rl)) && !lookedAt(id)) now = "done";
   else if (fileStatus(rl?.status) === "background" || rl?.cron || rl?.tasks) now = "background";
@@ -5850,6 +5859,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.439.0", items: [
+    "Chat view: code blocks wrap to its width, no sideways scrolling (on the phone too).",
+    "Chat view: when something other than Claude asks in the terminal (a login check before Claude starts, say), the Mac shows the terminal to answer it, and the phone says so with a button to it.",
+    "A session open in a window shows green while its screen shows Claude at work, even when Claude's status on a host lags.",
+  ] },
   { v: "1.438.0", items: [
     "Phone (on the Home Screen): the page fills the whole screen, from behind the status bar to just above the home bar.",
   ] },
@@ -7453,6 +7467,15 @@ function askDetail(lines, qi, q) {
 }
 // What the terminal underneath shows: Claude at work ("esc to interrupt"), or asking something (a box with "Esc to
 // cancel"): its question and numbered choices, as buttons; a choice is its number, typed.
+// Something other than Claude asking in its terminal (Claude's screen not there yet: no prompt, footer or spinner),
+// such as a login check before it starts ("… credentials? [y/n]", "Password:"): its last lines, as a question that
+// is answered in the terminal.
+function notClaudeAsk(lines, working) {
+  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /\? for shortcuts|esc to interrupt|Esc to cancel/i.test(l))) return null;
+  const text = lines.map((l) => l.trim()).filter(Boolean);
+  if (!text.length || !/(\[[yn]\/[yn]\]|\([yn]\/[yn]\)|[?:])$/i.test(text[text.length - 1])) return null;
+  return { q: text.slice(-3).join(" ").slice(0, 400), detail: [], opts: [], other: true };
+}
 function cvScreenNow(term) {
   const b = term.buffer.active, lines = [];
   for (let y = b.baseY; y < b.baseY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || ""); // (the screen: not where it is scrolled to)
@@ -7481,7 +7504,7 @@ function cvScreenNow(term) {
     input = out.map((l) => l.trim()).filter(Boolean).join(" ");
   }
   const h = last.findLast((i) => /Esc to cancel/.test(lines[i])) ?? -1;
-  if (h < 0) return { working, mode, ask: null, compacting, voice, input };
+  if (h < 0) return { working, mode, ask: notClaudeAsk(lines, working), compacting, voice, input };
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
   let top = -1;
