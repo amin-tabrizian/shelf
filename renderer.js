@@ -5850,6 +5850,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.436.0", items: [
+    "Chat view of a host's session: reads that fail or are slow are noted in chat.log in Shelf's data folder, to find why a reply can show late.",
+  ] },
   { v: "1.435.0", items: [
     "Phone notifications: fewer while you use Shelf on another computer that has this Mac as a host.",
   ] },

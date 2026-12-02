@@ -4526,7 +4526,7 @@ async function chatPart(host, f, b, len) {
     const r = await ssh(host, `f=${shq(f)}; s=$(wc -c < "$f") || exit 0; b=${start}; [ "$b" -gt "$s" ] && b=0; echo "$b"; tail -c +$((b + 1)) "$f" | head -c ${len}`);
     // (Its bytes, not its text: a part that starts or ends within a character would decode to other bytes.)
     const k = r.bytes.indexOf(10);
-    if (k < 0) throw new Error("not read");
+    if (k < 0) throw new Error(`not read (code ${r.code}${r.err ? ": " + r.err.trim().slice(0, 200) : ""})`);
     return { b: Number(r.bytes.subarray(0, k).toString()), buf: r.bytes.subarray(k + 1) };
   }
   const fd = fs.openSync(f, "r");
@@ -4657,15 +4657,39 @@ async function readChat(p, id, m, holder) {
     const fresh = from < 0 || part.b !== from, { skip, end, items } = chatPartItems(part, fresh);
     return { reset: fresh, start: part.b + skip, from: part.b + Math.max(end, skip), items: onlyLabel(id, items), live: await chatLive(host, sid, holder),
       ...(fresh ? { def: await chatDefaults(p, host, holder) } : {}) };
-  } catch { holder.chatFile = null; return { older, error: "Could not read the conversation." }; }
+  } catch (e) { holder.chatFile = null; return { older, error: "Could not read the conversation.", why: String(e?.message || e).slice(0, 300) }; }
 }
 // A window's chat views (see readChat): their files, by window and session.
 const winChat = new Map();
 ipcMain.handle("chat-read", (e, id, m) => {
   const k = e.sender.id + "|" + id;
   if (!winChat.has(k)) winChat.set(k, {});
-  return readChat(panelOf(e), String(id || ""), isMap(m) ? m : {}, winChat.get(k));
+  id = String(id || ""); m = isMap(m) ? m : {};
+  const holder = winChat.get(k), r = readChat(panelOf(e), id, m, holder);
+  return id.includes("::") ? chatLogged(id, m, holder, r) : r;
 });
+// For finding why a reply shows late in a window's chat view of a host's session: chat.log in Shelf's data folder
+// (1 MB at most). A read that fails, takes over 2 s, is still out after 10 s, comes 5 s or more after the one before
+// (the view hidden, or polls not going out), or brings new messages.
+async function chatLogged(id, m, holder, r) {
+  const t0 = Date.now(), gap = holder.logAt ? t0 - holder.logAt : -1, sid = id.split("::")[1].slice(0, 8);
+  holder.logAt = t0;
+  const late = setTimeout(() => chatLog(`${sid} still reading after 10 s (from ${m.from})`), 10000);
+  let v;
+  try { v = await r; } finally { clearTimeout(late); }
+  const ms = Date.now() - t0, n = v && Array.isArray(v.items) ? v.items.length : 0;
+  const kinds = n ? " [" + v.items.map((x) => x.who).join(",") + "]" : "";
+  if (v?.error || ms > 2000 || gap >= 5000 || n)
+    chatLog(`${sid} ${m.before !== undefined ? "older" : "read"} ${ms}ms gap ${gap < 0 ? "first" : Math.round(gap / 1000) + "s"} from ${m.from} to ${v?.from}${v?.reset ? " reset" : ""} items ${n}${kinds}${v?.error ? " ERROR " + (v.why || v.error) : ""}`);
+  return v;
+}
+function chatLog(line) {
+  try {
+    const f = path.join(app.getPath("userData"), "chat.log");
+    try { if (fs.statSync(f).size > 1e6) fs.renameSync(f, f + ".old"); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} ${line}\n`);
+  } catch {}
+}
 // Text from a chat view, typed at Claude's prompt as a paste (so its lines stay one message) and sent with Enter; when
 // Claude asks something, Esc first (the question closes, and the text goes instead). write: into its terminal.
 async function chatSay(write, text, cancel) {
