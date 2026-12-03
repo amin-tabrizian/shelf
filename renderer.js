@@ -5871,6 +5871,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.441.0", items: [
+    "Sidebar: the status dots stay in place as the list starts or stops scrolling.",
+    "Sidebar: the workspace name at the top shows in full (\"Work\", not \"Wo…\").",
+  ] },
   { v: "1.440.0", items: [
     "Chat view: a message left at Claude's prompt unsent (its Enter missed, on a host) is sent with Enter again; putting a \"Not sent\" one back in the box also takes it out of Claude's prompt, so it does not go twice.",
   ] },

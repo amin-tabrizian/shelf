@@ -106,7 +106,7 @@ header.renaming { -webkit-app-region: no-drag; }
 .search-item .search-x:hover { color: var(--fg); background: #3a3a3a; }
 .search-item:focus-within input::placeholder { color: var(--faint); }
 
-#list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+#list { flex: 1; overflow-y: auto; padding: 0 0 12px 8px; scrollbar-gutter: stable; } /* (the scroll bar's room always kept: the status dots do not move as the list starts or stops scrolling) */
 #list::-webkit-scrollbar { width: 8px; }
 /* The scroll bar shows only while the list scrolls (and while the mouse is on it). The thumb takes the list's
    border color, which changes (see renderer.js): a class on the list alone would not redraw the scroll bar. */
