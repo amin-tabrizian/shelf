@@ -1150,7 +1150,13 @@ function renderChat(toEnd) {
     const d = el("div", "msg me" + (p.ok ? "" : " pending") + (p.q && !p.lost ? " queued" : "") + (p.lost ? " lost" : ""), p.t); // (p.ok: Claude has it, see readScreen)
     if (p.lost) { // not in the conversation 30 s on, Claude free: lost (a box took it, say). Touch: back in the box.
       d.append(el("div", "lost-note", "Not sent · touch to put it back in the box"));
-      d.onclick = () => { chat.pending.splice(chat.pending.indexOf(p), 1); const t = $("say"); t.value = p.match || p.t; growSay(); goIcon(); renderChat(); };
+      d.onclick = () => {
+        chat.pending.splice(chat.pending.indexOf(p), 1);
+        // (and out of Claude's prompt, when it sits there unsent: else sent again, it went twice, run together)
+        if (term) { const b = term.buffer.active, ls = []; for (let y = b.baseY; y < b.baseY + term.rows; y++) ls.push(b.getLine(y)?.translateToString(true) || "");
+          const input = promptText(ls); if (inPrompt(input, p.match || p.t)) send({ t: "in", d: "\x05" + "\x15".repeat(Math.ceil(input.length / 40) + 2) }); }
+        const t = $("say"); t.value = p.match || p.t; growSay(); goIcon(); renderChat();
+      };
     } else if (scr.compacting) d.append(el("div", "wait-note", "Queued · sends after compacting")); // (Claude queues it; its conversation says so only without the text)
     nodes.push(d);
   }
@@ -1621,9 +1627,27 @@ async function sayRobust(text, p, tries = 0) {
     if (cur !== was) return notSent(p);
     return sayRobust(text, p, tries + 1);
   }
-  await pause(1600); // (the paste, then Enter 0.6 s later, over the network)
-  const pr = lines().findLast((l) => l.trimStart().startsWith("❯"));
-  if (pr && pr.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " ").slice(0, 25))) send({ t: "in", d: "\r" });
+  // (the paste, then Enter 0.6 s later, over the network.) Its Enter can be missed: the message then sits at Claude's
+  // prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
+  for (const wait of [1600, 1500, 2500, 5000]) {
+    await pause(wait);
+    const s = term ? screenNow() : null;
+    if (!s || s.working || s.ask || cur !== was) return;
+    if (inPrompt(promptText(lines()), text)) send({ t: "in", d: "\r" });
+  }
+}
+// What sits at Claude's prompt: the line after the rule above it ("❯" and a no-break space), and the lines under it to
+// the next rule. And whether it is this text of yours (its start, or Claude's "[Pasted text #1 …]" for a long one).
+function promptText(ls) {
+  const pi = ls.findLastIndex((l, i) => /^❯\u00a0/.test(l) && i > 0 && /^─{3,}/.test(ls[i - 1]));
+  if (pi < 0) return "";
+  const out = [ls[pi].slice(2)];
+  for (let i = pi + 1; i < ls.length && !/^─{10,}/.test(ls[i]); i++) out.push(ls[i]);
+  return out.map((l) => l.trim()).filter(Boolean).join(" ");
+}
+function inPrompt(input, text) {
+  const norm = (x) => String(x || "").replace(/\s+/g, " ").trim();
+  return !!input && (norm(input).includes(norm(text).slice(0, 30)) || /\[Pasted text #\d+/.test(input));
 }
 setInterval(() => {
   const lost = chat.pending.filter((p) => !p.lost && !p.ok && Date.now() - p.at > 30000 && !scr.working);

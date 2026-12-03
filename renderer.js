@@ -5859,6 +5859,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.440.0", items: [
+    "Chat view: a message left at Claude's prompt unsent (its Enter missed, on a host) is sent with Enter again; putting a \"Not sent\" one back in the box also takes it out of Claude's prompt, so it does not go twice.",
+  ] },
   { v: "1.439.0", items: [
     "Chat view: code blocks wrap to its width, no sideways scrolling (on the phone too).",
     "Chat view: when something other than Claude asks in the terminal (a login check before Claude starts, say), the Mac shows the terminal to answer it, and the phone says so with a button to it.",
@@ -7005,9 +7008,20 @@ async function cvSend(id, t, text) {
   }
   if (screen().filter((l) => l.trim()).slice(-3).some((l) => /Esc to close/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
-  await pause(900);
-  const p = screen().findLast((l) => l.trimStart().startsWith("❯"));
-  if (p && p.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " ").slice(0, 30))) window.api.termWrite(id, "\r");
+  // Its Enter can be missed (on a host the paste takes longer to land, and Claude took Enter as part of it): the
+  // message then sits at Claude's prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
+  for (const wait of [900, 1500, 2500, 5000]) {
+    await pause(wait);
+    const s = cvScreenNow(t.term);
+    if (s.working || s.ask) return; // (it went: Claude works on it, or asks something)
+    if (cvInPrompt(s.input, text)) window.api.termWrite(id, "\r");
+  }
+}
+// Text of yours sitting at Claude's prompt (input: as cvScreenNow reads it): its start, or Claude's "[Pasted text #1 …]"
+// for a long one.
+function cvInPrompt(input, text) {
+  const norm = (x) => String(x || "").replace(/\s+/g, " ").trim();
+  return !!input && (norm(input).includes(norm(text).slice(0, 30)) || /\[Pasted text #\d+/.test(input));
 }
 // A message of yours in the conversation (or its queue): the one sent from here that it is, no longer shown as on its
 // way. Its text, or (Claude changes some: a pasted image's path becomes "[Image #3]") the oldest sent before it.
@@ -7282,7 +7296,14 @@ function cvRender(t, toEnd) {
     const d = el("div", "cv-msg me" + (p.ok ? "" : " pending") + (p.q && !p.lost ? " queued" : "") + (p.lost ? " lost" : ""), p.t); // (p.ok: Claude has it, see cvScreen)
     if (p.lost) { // not in the conversation 30 s on, Claude free: lost (a box took it, say). Click: back in the box.
       d.append(el("div", "cv-lost", "Not sent · click to put it back in the box"));
-      d.onclick = () => { cv.pending.splice(cv.pending.indexOf(p), 1); cvInsert(t, p.match); cvRender(t); };
+      // (and out of Claude's prompt, when it sits there unsent: else sent again, it went twice, run together)
+      d.onclick = () => {
+        cv.pending.splice(cv.pending.indexOf(p), 1);
+        const id = cvKey(t), input = cvScreenNow(t.term).input;
+        if (id && cvInPrompt(input, p.match)) window.api.termWrite(id, "\x05" + "\x15".repeat(Math.ceil(input.length / 40) + 2));
+        cvInsert(t, p.match);
+        cvRender(t);
+      };
     } else if (cv.scr.compacting) d.append(el("div", "cv-wait", "Queued · sends after compacting")); // (Claude queues it; its conversation says so only without the text)
     nodes.push(d);
   }
