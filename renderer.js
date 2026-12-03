@@ -5871,6 +5871,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.443.0", items: [
+    "Chat view (Mac and phone): a message you stop (Esc) before Claude answers goes back into the box and out of the chat, so sent again it shows once.",
+  ] },
   { v: "1.442.0", items: [
     "Sidebar: the open session's row is marked with a clearly lighter background.",
     "Shell panel: no white square in its bottom right corner.",
@@ -7278,8 +7281,11 @@ function cvRender(t, toEnd) {
   }
   const end = toEnd || cvAtEnd(cv), shown = [], queue = [];
   const lastMe = cv.items.findLastIndex((it) => it.who === "me");
+  let backAt = -1;
   for (const [i, it] of cv.items.entries()) {
     if (it.who === "step" || it.who === "meta") continue; // (meta: the model and effort, shown by the box)
+    if (it.who === "me" && cv.takenBack?.has(`${it.ts}|${it.t}`)) { backAt = i; continue; } // (stopped and put back in the box: see cvTakenBack; its "Interrupted" too)
+    if (it.kind === "interrupt" && backAt >= 0 && !cv.items.slice(backAt + 1, i).some((x) => x.who === "me" || x.who === "claude")) continue;
     if (it.kind === "interrupt" && i > lastMe && !cv.pending.length) continue; // (the Working line says so, see cvWorking)
     // Messages waiting while Claude works (typed in the chat or the terminal): shown last, "Queued", until they go.
     if (it.who === "queued") { queue.push(it.t); continue; }
@@ -7649,10 +7655,24 @@ function cvBtw(t, id) {
 // out of Claude's prompt.
 function cvTakeInput(t, id, text) {
   const cv = t.cv;
+  cvTakenBack(t, text);
   cv.ta.value = text;
   cv.ta.dispatchEvent(new Event("input"));
   window.api.termWrite(id, "\x05" + "\x15".repeat(Math.ceil(text.length / 40) + 2)); // (Ctrl-E: to its end; Ctrl-U takes out one line on the screen: one for each, and more)
   if (id === activeId) cv.ta.focus();
+}
+// Stopped before Claude answered: your message went back into the box, so its bubble goes from the chat (Claude's
+// transcript keeps it; sent again, it shows once, as the new one). The last message of yours with nothing from Claude
+// after it, when its text starts as the taken one does.
+function cvTakenBack(t, text) {
+  const cv = t.cv;
+  const norm = (x) => x.replace(/\s+/g, " ").trim().slice(0, 40), want = norm(text);
+  if (!want) return;
+  cv.pending = cv.pending.filter((p) => norm(p.match || p.t) !== want);
+  const i = cv.items.findLastIndex((it) => it.who === "me");
+  if (i < 0 || cv.items.slice(i + 1).some((it) => it.who === "claude") || norm(cv.items[i].t) !== want) return;
+  (cv.takenBack ||= new Set()).add(`${cv.items[i].ts}|${cv.items[i].t}`);
+  cvRender(t);
 }
 // The box's button: ↑ sends; empty while Claude works, ■ stops it (Esc).
 function cvGoIcon(t) {
