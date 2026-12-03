@@ -5871,6 +5871,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.442.0", items: [
+    "Sidebar: the open session's row is marked with a clearly lighter background.",
+    "Shell panel: no white square in its bottom right corner.",
+  ] },
   { v: "1.441.0", items: [
     "Sidebar: the status dots stay in place as the list starts or stops scrolling.",
     "Sidebar: the workspace name at the top shows in full (\"Work\", not \"Wo…\").",
