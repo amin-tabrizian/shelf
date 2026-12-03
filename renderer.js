@@ -2075,6 +2075,7 @@ function showUpdate(version) {
     b.classList.toggle("hidden", !version);
     b.title = version ? `Shelf ${version} is available. Click to install.` : "";
   }
+  fitPanelLabels(); // the ↑ takes room from the workspace's name, and the sidebar's size does not change
 }
 window.api.onUpdateAvailable(showUpdate);
 window.api.updateAvailable().then(showUpdate);
@@ -4181,8 +4182,19 @@ function applyPanel() {
 function fitPanelLabels() {
   for (const lab of [$("panel-label"), $("panel-label-top")]) {
     lab.style.fontSize = "";
-    for (let px = 12; px > 10 && lab.scrollWidth > lab.clientWidth; ) { px -= 0.5; lab.style.fontSize = px + "px"; }
+    for (let px = 12; px > 10 && labelCut(lab); ) { px -= 0.5; lab.style.fontSize = px + "px"; }
   }
+}
+// Is the name wider than its box? In fractions of a pixel: scrollWidth and clientWidth are rounded, so a name
+// 0.1 px too wide looked as if it fit, and Chromium still cut it ("Work" showed as "Wo…").
+function labelCut(lab) {
+  const box = lab.getBoundingClientRect().width;
+  if (!box) return false; // hidden
+  const text = document.createRange();
+  text.selectNodeContents(lab);
+  const s = getComputedStyle(lab);
+  const room = box - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  return text.getBoundingClientRect().width > room + 0.01;
 }
 { const ro = new ResizeObserver(() => fitPanelLabels()); for (const k of ["sidebar", "topbar"]) ro.observe($(k)); }
 // The workspace menu (the icon at the top of the sidebar): each workspace, checked if its
