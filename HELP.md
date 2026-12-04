@@ -351,6 +351,7 @@ To add a host:
 - New sessions start on the host that you select there, unless you select a different host on the new-session page.
 - If a host does not connect, select it and select **Reconnect now** in the host list.
 - A session on a host stops when the connection stops, unless **Keep running** is on.
+- When the connection to a host drops, its open sessions connect again by themselves: after 2 seconds, then 5, 10 and 30, then every minute. Press Enter in the terminal to connect at once.
 - Shelf shows only the sessions of a host that started with the `claude` command.
 
 ## Workspaces

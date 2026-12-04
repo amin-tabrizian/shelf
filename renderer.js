@@ -1714,6 +1714,8 @@ async function startTerm(id, args) {
   // A session that runs already (kept, or open in another Shelf) keeps its dot: the terminal's status starts from it.
   if (extStatus.get(id)) t.status = extStatus.get(id);
   t.alive = true;
+  t.startedAt = Date.now();
+  clearTimeout(t.retryTimer);
   endedAt.delete(id);
   renderList(); // its name turns lighter
   t.fit.fit();
@@ -2155,7 +2157,7 @@ window.api.onTermExit((id, code) => {
     : t.host && code === 255 && authFailed
     ? `Could not sign in to ${t.host}. Check your SSH key, then press Enter to reconnect.`
     : t.host && code === 255
-    ? `Disconnected from ${t.host}. The session keeps running there. Press Enter to reconnect.`
+    ? `Disconnected from ${t.host}. The session keeps running there. Reconnecting in ${retryIn(t)} s (Enter: now).`
     : live[id]?.kept
       ? `Disconnected. The session keeps running ${t.host ? "on " + t.host : "in the background on this Mac"}. Press Enter to reconnect.`
       : `Session ended${code ? ` with code ${code}` : ""}. Press Enter to resume it.`;
@@ -2167,9 +2169,17 @@ window.api.onTermExit((id, code) => {
   t.term.write(`${alt}${modes}\x1b[${t.term.rows};1H\r\n\x1b[90m[${msg}]\x1b[0m\r\n`);
   t.tail = "";
   if (t.host) setTimeout(pollRemote, 1500);
+  // Its connection dropped (not stopped, not a failed sign-in): connected again by itself, after 2, 5, 10, 30 s, then
+  // every minute (from 2 s again once a connection held for a minute).
+  if (t.host && code === 255 && !stopped && !authFailed) t.retryTimer = setTimeout(() => { if (terms.get(id) === t && !t.alive) resume(id); }, retryIn(t) * 1000);
   running.delete(id);
   renderList();
+  if (t.cv) cvScreen(t);
 });
+function retryIn(t) {
+  if (t.retryAt !== t.startedAt) { t.retryAt = t.startedAt; t.retries = Date.now() - (t.startedAt || 0) > 60000 ? 0 : (t.retries || 0) + 1; }
+  return [2, 5, 10, 30][t.retries] || 60;
+}
 
 // When Claude's screen gets shorter (for example after closing the /resume picker), it clears the
 // rows it used but the screen does not move back down, which leaves empty rows under the prompt.
@@ -5939,6 +5949,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.452.0", items: [
+    "A host's connection that drops connects again by itself: after 2 s, then 5, 10, 30, then every minute (Enter: at once).",
+    "Chat view: while not connected it says \"Disconnected · reconnecting…\", not Working from the last screen.",
+  ] },
   { v: "1.451.0", items: [
     "Chat view: earlier messages load again (1.450 stopped them), past a very large message too.",
     "Installing an update: the question no longer shows the link or the warning, just your version.",
@@ -7580,6 +7594,13 @@ function cvWorking(t) {
     cv.steps.classList.add("hidden");
     return;
   }
+  if (s.off) {
+    cv.working.classList.toggle("idle", !t.host);
+    cv.wdot.className = "dot off";
+    cv.wtext.textContent = s.off;
+    cv.steps.classList.add("hidden");
+    return;
+  }
   const stopped = !s.ask && !cv.pending.length && (cv.stopAt ? true : !s.working && cv.items.slice(k).some((it) => it.who === "event" && it.kind === "interrupt"));
   const bg = !stopped && !s.working && !s.ask && cv.bg;
   cv.working.classList.toggle("idle", !s.working && !bg && !stopped); // (its line kept, empty: the chat does not move as it comes and goes)
@@ -7678,10 +7699,12 @@ function cvScreen(t) {
   const cv = t.cv, id = [...terms].find(([, x]) => x === t)?.[0];
   if (!cv || !id) return;
   const s = cvScreenNow(t.term);
+  // Not connected: its screen is the last one before (it can still say Claude works); "Disconnected" instead.
+  if (!t.alive) Object.assign(s, { working: false, ask: null, compacting: false, off: t.host ? "Disconnected · reconnecting…" : "Not running" });
   // Working: Claude's footer or spinner says so, or Shelf's own status for it does (a custom status line can leave
   // "esc to interrupt" out of the footer).
-  if (!s.working && !s.ask && statusOf(id) === "working") s.working = true;
-  cv.bg = !s.working && bgActive(id);
+  if (t.alive && !s.working && !s.ask && statusOf(id) === "working") s.working = true;
+  cv.bg = t.alive && !s.working && bgActive(id);
   const sig = JSON.stringify(s) + cv.bg;
   if (sig === cv.scr.sig) return;
   const end = cvAtEnd(cv), was = !!cv.scr.compacting, wasVoice = !!cv.scr.voice;

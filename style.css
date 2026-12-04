@@ -686,6 +686,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-working .dot.background { background: var(--logo-1); }
 .cv-working .dot.interrupted { background: var(--rose-hi); }
 .cv-working .dot.voice { background: var(--slate-hi); }
+.cv-working .dot.off { border: 1.5px solid var(--faint); }
 .cv-steps { display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px 15px; font-size: 12px; color: #6e6e6e; border-left: 1px solid color-mix(in srgb, var(--bg-work) 35%, transparent); margin-left: 3px; }
 .cv-steps div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-ask { padding: 12px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, #2e2e2e); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
