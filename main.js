@@ -4756,7 +4756,7 @@ async function readChat(p, id, m, holder) {
     if (older) { // earlier messages
       const before = Math.max(0, num(m.before)), b0 = Math.max(0, before - CHAT_MAX);
       const part = await chatPart(host, f, b0, before - b0), { skip, items } = chatPartItems(part, true);
-      return { older: true, start: part.b + skip, items: onlyLabel(id, items) };
+      return { older: true, start: end > skip ? part.b + skip : part.b, items: onlyLabel(id, items) }; // (no whole line in it: within a long line, on back past it)
     }
     const from = num(m.from), part = await chatPart(host, f, from, CHAT_MAX);
     const fresh = from < 0 || part.b !== from, { skip, end, items } = chatPartItems(part, fresh);

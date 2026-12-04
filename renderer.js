@@ -5939,6 +5939,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.450.0", items: [
+    "Chat view: loading earlier messages no longer sticks at \"Loading earlier messages…\" past a very large message.",
+  ] },
   { v: "1.449.0", items: [
     "Dragging a pane: no more white dotted outline (that one is for dropping files).",
   ] },
@@ -7352,7 +7355,7 @@ function cvOlder(id, t) {
   cvRender(t);
   window.api.chatRead(id, { before: cv.start }).then((m) => {
     cv.olderBusy = 0;
-    if (!m || m.error) return cvRender(t);
+    if (!m || m.error || !(m.start < cv.start)) return cvRender(t); // (not further back: no reading the same part again)
     const h = cv.list.scrollHeight, top = cv.list.scrollTop;
     cv.start = m.start;
     cv.items = [...m.items, ...cv.items];
