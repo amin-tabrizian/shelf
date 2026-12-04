@@ -1642,8 +1642,8 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
   }
   if (terms.has(tk)) return runningElsewhere(tk, owner);
   if (owner.isDestroyed()) return; // closed meanwhile (the prompt file on a host): nobody would see this Claude, nor end it
-  const ent = { key: tk }; // the key changes when /clear moves the terminal to a new session (see session-cleared)
-  const send = (ch, ...a) => { if (!owner.isDestroyed()) owner.send(ch, ent.key, ...a); };
+  const ent = { key: tk, owner }; // the key changes when /clear moves the terminal to a new session (see session-cleared); the owner when another window takes it (see take-term)
+  const send = (ch, ...a) => { if (!ent.owner.isDestroyed()) ent.owner.send(ch, ent.key, ...a); };
   // A missing folder is an error: starting elsewhere would make Claude look in the wrong project.
   if (shell && !host && !(cwd && fs.existsSync(cwd))) cwd = HOME; // a shell falls back to the home folder
   if (!host && !shell && CHAT_DIR_RE.test(cwd)) try { fs.mkdirSync(cwd, { recursive: true }); } catch {} // a chat's folder
@@ -1864,6 +1864,34 @@ ipcMain.handle("focus-owner", (e, key) => {
   w.show();
   w.focus();
   t.owner.send("open-session", key);
+  return true;
+});
+// A session's title bar dragged out of its window and let go (x, y: on the screen): over another window of Shelf, the
+// session moves there; elsewhere a new window of the same workspace opens there with it (see popOpen in renderer.js).
+const popOpens = new Map(); // a new window's webContents id -> the session it opens once ready
+ipcMain.handle("pop-out", (e, key, x, y) => {
+  const from = wins.get(e.sender.id);
+  if (!from || typeof key !== "string" || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  const over = [...wins.values()].find((w) => w !== from && !w.win.isDestroyed() && w.win.isVisible() && !w.win.isMinimized() &&
+    (({ x: bx, y: by, width, height }) => x >= bx && x < bx + width && y >= by && y < by + height)(w.win.getBounds()));
+  if (over) { over.win.focus(); over.win.webContents.send("open-session", key); return; }
+  // (Let go on another Shelf window that took it itself, as a drop: it has moved there by now; no new window.)
+  setTimeout(() => {
+    if (terms.get(key)?.ownerId !== e.sender.id || e.sender.isDestroyed()) return;
+    const win = createWindow(from.panel, true, { x: Math.round(x), y: Math.round(y) });
+    popOpens.set(win.webContents.id, key);
+  }, 400);
+});
+ipcMain.handle("pop-open", (e) => { const k = popOpens.get(e.sender.id); popOpens.delete(e.sender.id); return k || null; });
+// Opened in another window of this Mac: the session moves there, its Claude running on (the same connection). The
+// window that had it lets it go (term-moved); this one draws its screen afresh (see startTerm in renderer.js).
+ipcMain.handle("take-term", (e, key) => {
+  const t = terms.get(key), old = t?.owner;
+  if (!t || t.ownerId === e.sender.id || !wins.has(e.sender.id)) return false;
+  if (old && !old.isDestroyed() && !wins.has(old.id)) return false; // (a phone page's: not taken from it)
+  t.owner = t.ent.owner = e.sender;
+  t.ownerId = e.sender.id;
+  if (old && !old.isDestroyed()) old.send("term-moved", key);
   return true;
 });
 ipcMain.on("term-write", (_e, key, data) => terms.get(key)?.proc.stdin.write(data));
@@ -2667,7 +2695,7 @@ ipcMain.handle("read-path", async (_e, p, cwd, host) => {
 let quitting = false;
 // A panel's first window open: it asks the Cockpit's questions for all of them (see ckLead in renderer.js).
 const leadOf = (panelId) => [...wins.values()].find((x) => x.panel === panelId)?.win;
-function createWindow(panelId = "default", fresh = false) {
+function createWindow(panelId = "default", fresh = false, at = null) {
   const open = !fresh && [...wins.values()].find((x) => x.panel === panelId);
   if (open) { open.win.show(); open.win.focus(); return open.win; }
   const panel = panelById(panelId);
@@ -2683,6 +2711,12 @@ function createWindow(panelId = "default", fresh = false) {
     place.y = Math.min(b.y + 28, area.y + area.height - b.height);
     place.width = b.width;
     place.height = b.height;
+  }
+  // A session dragged out of a window (see pop-out): the new window's top bar where it was let go, on that screen.
+  if (at) {
+    const area = screen.getDisplayNearestPoint(at).workArea, w = place.width || 1400, h = place.height || 900;
+    place.x = Math.max(area.x, Math.min(at.x - 160, area.x + area.width - w));
+    place.y = Math.max(area.y, Math.min(at.y - 20, area.y + area.height - h));
   }
   const win = new BrowserWindow({
     title: (panel.name ? `Shelf: ${panel.name}` : "Shelf") + (n > 1 ? ` (${n})` : ""),
@@ -2746,9 +2780,18 @@ function rememberOpenPanels() {
 }
 
 // The workspace menu in a window (see workspaceMenu in renderer.js): each workspace, and whether its window is open.
-ipcMain.handle("workspaces", () => state.panels.map((p, i) => ({ id: p.id, name: p.name || "Default", color: panelColor(p),
-  open: [...wins.values()].some((x) => x.panel === p.id), kbd: `⌥⌘${i + 1}` })));
-ipcMain.handle("workspace-open", (_e, id) => { if (state.panels.some((p) => p.id === id)) createWindow(id); });
+// Its windows (two or more of one: File > New Window): each, by its number, and which is the asking one (me).
+ipcMain.handle("workspaces", (e) => state.panels.map((p, i) => {
+  const ws = [...wins.entries()].filter(([, x]) => x.panel === p.id).sort((a, b) => a[1].n - b[1].n);
+  return { id: p.id, name: p.name || "Default", color: panelColor(p), open: ws.length > 0, kbd: `⌥⌘${i + 1}`,
+    wins: ws.map(([k, x]) => ({ key: k, n: x.n, me: k === e.sender.id })) };
+}));
+// win: one window of it (its key in wins) to the front; else its window, or a new one.
+ipcMain.handle("workspace-open", (_e, id, win) => {
+  const w = win != null && wins.get(win);
+  if (w && w.panel === id && !w.win.isDestroyed()) { if (w.win.isMinimized()) w.win.restore(); w.win.show(); w.win.focus(); return; }
+  if (state.panels.some((p) => p.id === id)) createWindow(id);
+});
 // The Cockpit's "ask" for sessions another window asks (see ckMine in renderer.js): to the window running each, or
 // for one no window runs, to the panel's first window.
 ipcMain.handle("ck-ask", (e, ids) => {
@@ -4602,7 +4645,11 @@ async function chatDefaults(p, host, holder) {
     const text = host ? (await ssh(host, `cat ${remoteDir(hostConfig(p, host))}/settings.json 2>/dev/null`)).out
       : localConfig(p) ? fs.readFileSync(path.join(localConfig(p), "settings.json"), "utf8") : "";
     const d = JSON.parse(text || "{}"), model = typeof d.model === "string" ? d.model : "";
-    const effort = (model && d.modelSettings?.[model]?.effortLevel) || d.effortLevel || "";
+    // Its effort for that model: Claude keeps it under the model's full name ("claude-fable-5" for "fable", say), the
+    // exact name first, else the same family's (the newest-looking one); the top-level effortLevel only when none is.
+    const ms = d.modelSettings && typeof d.modelSettings === "object" ? d.modelSettings : {}, fam = (x) => (/opus|sonnet|haiku|fable/i.exec(x) || [""])[0].toLowerCase();
+    const key = model && (ms[model] ? model : Object.keys(ms).filter((k) => fam(k) && fam(k) === fam(model) && ms[k]?.effortLevel).sort().pop());
+    const effort = (key && ms[key]?.effortLevel) || d.effortLevel || "";
     // Voice (/voice): on or off, and hold (Space held) or tap (Space to start and to stop).
     const on = typeof d.voice?.enabled === "boolean" ? d.voice.enabled : d.voiceEnabled === true;
     v = { model, effort: typeof effort === "string" ? effort : "", voice: { on, mode: d.voice?.mode === "tap" ? "tap" : "hold" } };
@@ -5068,15 +5115,12 @@ const template = () => [
       { label: "New Bot", accelerator: "CmdOrCtrl+Alt+B", click: menuSend("bot") },
       { label: "New Chat", accelerator: "CmdOrCtrl+Alt+N", click: menuSend("chat") },
       { type: "separator" },
-      // Each panel in its own window; ⌥⌘1 to ⌥⌘5 by their order in Settings.
-      // Checked: the panel's window is open. Clicking brings it to the front, or opens it (⌘W closes it).
       // Always another window, also of a workspace open already (each window: its own sessions on screen).
       { label: "New Window", submenu: state.panels.map((p) => ({ label: p.name || "Default", click: () => createWindow(p.id, true) })) },
-      { label: "Open Workspace", submenu: state.panels.map((p, i) => {
-        const open = [...wins.values()].find((x) => x.panel === p.id);
-        return { label: p.name || "Default", type: "checkbox", checked: !!open, accelerator: `CmdOrCtrl+Alt+${i + 1}`,
-          click: () => { createWindow(p.id); buildMenu(); } }; // (a click flips the check mark: set it again)
-      }) },
+      // ⌥⌘1 to ⌥⌘5: a workspace's window to the front, or opened (as in the sidebar's workspace menu, which lists them;
+      // not listed here too: hidden items, their keys still work).
+      ...state.panels.map((p, i) => ({ label: p.name || "Default", visible: false, acceleratorWorksWhenHidden: true,
+        accelerator: `CmdOrCtrl+Alt+${i + 1}`, click: () => createWindow(p.id) })),
       { type: "separator" },
       { role: "close" },
     ],

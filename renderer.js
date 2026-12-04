@@ -1243,6 +1243,40 @@ function leaveView(id) {
   if (split.length > 1 && split.includes(id)) closePane(id);
   else if (activeId === id) { const s = findSession(id); goHome(null, null, false, s?.chat ? "chat" : s?.bot ? "bot" : "session"); }
 }
+// This window was opened by dragging a session out of another (see pop-out in main.js): that session, once listed
+// (a host's: after its first listing, up to 15 s).
+async function popOpen() {
+  const id = await window.api.popOpen();
+  if (!id) return;
+  for (let i = 0; i < 30 && !findSession(id); i++) await new Promise((r) => setTimeout(r, 500));
+  openSession(id);
+}
+// A session's title dragged out of the window and let go there: it opens in a new window at that spot, or in the
+// Shelf window it was let go over (see pop-out in main.js). Let go inside this window: nothing.
+function popOutDrop(e, id) {
+  if (!id || e.dataTransfer.dropEffect !== "none") return; // (taken by a drop place here)
+  const x = e.screenX, y = e.screenY;
+  if (x >= window.screenX && x < window.screenX + window.outerWidth && y >= window.screenY && y < window.screenY + window.outerHeight) return;
+  window.api.popOut(id, x, y);
+}
+// A session's title dragged here from another Shelf window (or let go anywhere but on a pane here): it opens in
+// this window, moving here (see startTerm). Its window then takes the drop as done (no new window, see popOutDrop).
+document.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("shelf/pane")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
+document.addEventListener("drop", (e) => {
+  if (!e.dataTransfer.types.includes("shelf/pane")) return;
+  e.preventDefault();
+  const id = e.dataTransfer.getData("shelf/pane");
+  if (id && !terms.get(id)?.alive) { window.focus(); openSession(id); } // (one of this window's: the panes' own drop)
+}, true); // (first: the home page and terminals take any drop, for files)
+// The title at the top: dragged out, the open session goes to a window of its own (or onto a side-by-side pane here).
+$("title").draggable = true;
+$("title").addEventListener("dragstart", (e) => {
+  if (!activeId || cockpitShown() || e.target.closest?.("input")) return e.preventDefault();
+  e.dataTransfer.setData("shelf/pane", activeId);
+  e.dataTransfer.effectAllowed = "move";
+  $("title").dataset.drag = activeId;
+});
+$("title").addEventListener("dragend", (e) => { const id = $("title").dataset.drag; delete $("title").dataset.drag; popOutDrop(e, id); });
 $("title").onclick = (e) => { if (activeId && !e.target.closest("input")) renameInHeader(); }; // (a click in the box places the cursor)
 
 // ---------- terminals ----------
@@ -1568,6 +1602,7 @@ function makeTerm(id, cwd, hostName) {
   bar.draggable = true;
   bar.title = "Drag onto another session: to an edge to move it there, to the middle to swap";
   bar.addEventListener("dragstart", (e) => { e.dataTransfer.setData("shelf/pane", id); e.dataTransfer.effectAllowed = "move"; });
+  bar.addEventListener("dragend", (e) => popOutDrop(e, id)); // (out of the window: a window of its own)
   const ZONES = ["swap-target", "drop-left", "drop-right", "drop-top", "drop-bottom"];
   const zoneAt = (e) => {
     const r = host.getBoundingClientRect();
@@ -1679,6 +1714,16 @@ async function startTerm(id, args) {
   renderList(); // its name turns lighter
   t.fit.fit();
   const r = await window.api.termStart({ key: id, cwd: t.cwd, args, rows: t.term.rows, cols: t.term.cols, host: t.host });
+  // Another window of this Mac runs it: it moves here (Claude runs on); its screen is drawn afresh at this size.
+  if (r?.elsewhere && terms.get(id) === t && await window.api.takeTerm(id)) {
+    running.add(id);
+    renderList();
+    window.api.termResize(id, Math.max(2, t.term.rows - 1), t.term.cols);
+    setTimeout(() => window.api.termResize(id, t.term.rows, t.term.cols), 150);
+    scheduleRebuild(id, 500);
+    setTimeout(() => fsScrollbar(id), 1500);
+    return;
+  }
   if (r?.elsewhere) {
     // Another panel's window started it first: show it there, and drop the empty terminal here.
     t.alive = false;
@@ -2344,12 +2389,24 @@ function closePane(id) {
 // with sessions on screen together, the session replaces the focused one.
 // A session open in another panel's window (it runs there) opens in that window, not here.
 function openSession(id, side = false) {
-  if (!terms.get(id)?.alive && running.has(id)) {
-    window.api.focusOwner(id).then((elsewhere) => { if (!elsewhere) openSessionHere(id, side); });
-    return;
-  }
-  openSessionHere(id, side);
+  openSessionHere(id, side); // (run in another window of this Mac: it moves here, see startTerm)
 }
+// Opened in another window: it went there. Its view here goes; Claude runs on there.
+window.api.onTermMoved((id) => {
+  const t = terms.get(id);
+  if (!t) return;
+  t.alive = false;
+  t.term.dispose();
+  t.el.remove();
+  terms.delete(id);
+  running.delete(id);
+  const rest = split.filter((k) => k !== id);
+  removeLeaf(id);
+  if (activeId === id && rest.length) openSession(rest[0]); // (side by side: the other one stays on screen)
+  else if (activeId === id) goHome();
+  else if (rest.length && activeId) openSession(activeId);
+  renderList();
+});
 function openSessionHere(id, side = false) {
   const s = findSession(id);
   if (!s) return;
@@ -4203,7 +4260,11 @@ async function workspaceMenu(e) {
   if (menuClosedFor === "ws") return; // its menu was open: this click closed it
   const r = e.currentTarget.getBoundingClientRect(), list = await window.api.workspaces();
   showMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
-    ...list.map((w) => ({ label: w.name, check: w.open, color: w.color, kbd: w.kbd, run: () => window.api.workspaceOpen(w.id) })),
+    // A workspace with two or more windows (File > New Window): one line each, "Work", "Work 2"; this one marked.
+    ...list.flatMap((w) => w.wins?.length > 1
+      ? w.wins.map((x, j) => ({ label: x.n > 1 ? `${w.name} ${x.n}` : w.name, check: true, color: w.color, kbd: j ? "" : w.kbd,
+        desc: x.me ? "this window" : "", run: () => window.api.workspaceOpen(w.id, x.key) }))
+      : [{ label: w.name, check: w.open, color: w.color, kbd: w.kbd, run: () => window.api.workspaceOpen(w.id) }]),
     "-", { label: "Add workspace…", run: () => window.api.openSettings() },
   ]);
   $("menu").dataset.for = "ws";
@@ -5871,6 +5932,13 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.444.0", items: [
+    "Drag a session's title out of the window: it opens in a new window there. Drop it on another Shelf window to move it there.",
+    "A session opened in another window moves to it, still running (before, the window that had it came to the front).",
+    "Workspace menu: a workspace with more than one window lists each (\"Work\", \"Work 2\"); click one to bring it up.",
+    "File menu: Open Workspace removed (the workspace menu has it; ⌥⌘1 to ⌥⌘5 still work).",
+    "Chat view: the default effort shows right when Claude keeps it per model (medium, not high).",
+  ] },
   { v: "1.443.0", items: [
     "Chat view (Mac and phone): a message you stop (Esc) before Claude answers goes back into the box and out of the chat, so sent again it shows once.",
   ] },
@@ -6764,6 +6832,7 @@ setTimeout(() => window.api.whatsNew().then((r) => r && showWhatsNew(r.since, r.
   renderList();
   window.api.started();
   pollRemote();
+  popOpen();
   // Remote calls go over the network: every 2 s while the window is in front, else every 10 s.
   let lastRemote = Date.now();
   setInterval(() => {

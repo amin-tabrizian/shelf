@@ -374,9 +374,11 @@ Each workspace has these settings for This Mac and for each host:
 | Claude command | The command that Shelf runs to start Claude. Empty: `claude`. |
 | Chat | An API key for chats (optional). |
 
-- To open a workspace, select **File > Open Workspace** or push ⌥⌘1 to ⌥⌘5.
+- To open a workspace, click the workspace name at the top of the sidebar and select it, or push ⌥⌘1 to ⌥⌘5.
 - To open a second window of a workspace, select **File > New Window**.
-- A session runs in one window only. If you open it in a different window, Shelf shows the window that has it.
+- To move a session to a window of its own, drag its title (at the top, or on its bar when sessions are side by side) out of the window. Drop it on another Shelf window to move it there.
+- When a workspace has more than one window, the workspace menu at the top of the sidebar lists each one ("Work", "Work 2"). The window you are in shows **this window**. Click one to bring it to the front.
+- A session runs in one window only. If you open it in a different window, it moves to that window and keeps running. The other window no longer shows it.
 - When you close the window of a workspace, its sessions stop. A session with **Keep running** continues.
 
 ## Phone access
