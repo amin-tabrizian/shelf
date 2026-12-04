@@ -5939,6 +5939,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.448.0", items: [
+    "Chat view: a reply after a very large message (a PDF Claude read) no longer stays hidden; it showed only in the terminal.",
+    "Side by side: dragging a pane, where it will go shows as a soft rounded panel that slides between the halves.",
+  ] },
   { v: "1.447.0", items: [
     "Side by side: each pane's chat or terminal switch is at the right of its bar, before the ✕, wherever the title ends.",
   ] },

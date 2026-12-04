@@ -4618,6 +4618,26 @@ async function chatPart(host, f, b, len) {
     return { b: at, buf };
   } finally { fs.closeSync(fd); }
 }
+// Where the line at b ends (just after its newline), or -1 when it has none yet (Claude still writing it).
+async function chatLineEnd(host, f, b) {
+  if (host) {
+    const r = await ssh(host, `f=${shq(f)}; n=$(tail -c +${b + 1} "$f" | head -1 | wc -c); s=$(wc -c < "$f"); l=$(tail -c 1 "$f" | od -An -tu1); echo $n $s $l`);
+    const [n, size, last] = String(r.out || "").trim().split(/\s+/).map(Number);
+    if (!(n > 0)) return -1;
+    return b + n < size || (b + n === size && last === 10) ? b + n : -1;
+  }
+  const fd = fs.openSync(f, "r");
+  try {
+    const buf = Buffer.alloc(1 << 20);
+    for (let at = b; at < b + (256 << 20); at += buf.length) {
+      const k = fs.readSync(fd, buf, 0, buf.length, at);
+      if (k <= 0) return -1;
+      const i = buf.subarray(0, k).indexOf(10);
+      if (i >= 0) return at + i + 1;
+    }
+    return -1;
+  } finally { fs.closeSync(fd); }
+}
 // The messages in a part read: its whole lines only; not its first line when it starts within one.
 function chatPartItems({ b, buf }, cut) {
   const skip = cut && b > 0 ? buf.indexOf(10) + 1 : 0, end = buf.lastIndexOf(10) + 1;
@@ -4740,6 +4760,10 @@ async function readChat(p, id, m, holder) {
     }
     const from = num(m.from), part = await chatPart(host, f, from, CHAT_MAX);
     const fresh = from < 0 || part.b !== from, { skip, end, items } = chatPartItems(part, fresh);
+    if (end <= skip && part.buf.length >= CHAT_MAX) { // a line longer than a read (a PDF Claude read): on after it
+      const e = await chatLineEnd(host, f, part.b + skip);
+      if (e > 0) return { reset: fresh, start: e, from: e, items: [], live: await chatLive(host, sid, holder), ...(fresh ? { def: await chatDefaults(p, host, holder) } : {}) };
+    }
     return { reset: fresh, start: part.b + skip, from: part.b + Math.max(end, skip), items: onlyLabel(id, items), live: await chatLive(host, sid, holder),
       ...(fresh ? { def: await chatDefaults(p, host, holder) } : {}) };
   } catch (e) { holder.chatFile = null; return { older, error: "Could not read the conversation.", why: String(e?.message || e).slice(0, 300) }; }

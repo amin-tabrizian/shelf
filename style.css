@@ -250,16 +250,19 @@ body.see-through header, body.see-through .sidebar-top { background: color-mix(i
 #terms.split .term.focused .pane-bar { color: var(--fg); }
 .pane-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pane-bar[draggable="true"] { cursor: grab; }
-#terms.split .term.show.swap-target { outline: 2px solid var(--logo-3); outline-offset: -2px; }
-/* Dropping a dragged pane near an edge: the half where it will go. */
-#terms.split .term.show:is(.drop-left, .drop-right, .drop-top, .drop-bottom)::after {
-  content: ""; position: absolute; z-index: 5; pointer-events: none;
-  background: color-mix(in srgb, var(--logo-3) 22%, transparent); border: 2px solid var(--logo-3);
+/* Dropping a dragged pane: a soft rounded panel where it will go, sliding between the halves; over the middle, the
+   whole pane (a swap). */
+#terms.split .term.show::after {
+  content: ""; position: absolute; z-index: 5; pointer-events: none; inset: 8px; opacity: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--logo-3) 14%, transparent); border: 1px solid color-mix(in srgb, var(--logo-3) 55%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--logo-3) 10%, transparent), 0 8px 30px color-mix(in srgb, var(--logo-3) 18%, transparent);
+  transition: inset .18s cubic-bezier(.2, .8, .2, 1), opacity .12s;
 }
-#terms.split .term.show.drop-left::after { left: 0; top: 0; bottom: 0; width: 50%; }
-#terms.split .term.show.drop-right::after { right: 0; top: 0; bottom: 0; width: 50%; }
-#terms.split .term.show.drop-top::after { left: 0; right: 0; top: 0; height: 50%; }
-#terms.split .term.show.drop-bottom::after { left: 0; right: 0; bottom: 0; height: 50%; }
+#terms.split .term.show:is(.swap-target, .drop-left, .drop-right, .drop-top, .drop-bottom)::after { opacity: 1; -webkit-backdrop-filter: blur(3px) saturate(1.2); backdrop-filter: blur(3px) saturate(1.2); }
+#terms.split .term.show.drop-left::after { inset: 8px calc(50% + 4px) 8px 8px; }
+#terms.split .term.show.drop-right::after { inset: 8px 8px 8px calc(50% + 4px); }
+#terms.split .term.show.drop-top::after { inset: 8px 8px calc(50% + 4px) 8px; }
+#terms.split .term.show.drop-bottom::after { inset: calc(50% + 4px) 8px 8px 8px; }
 .pane-bar .x { padding: 0 4px; border-radius: 4px; cursor: pointer; opacity: .6; }
 .pane-bar .x:hover { opacity: 1; background: var(--hover); }
 .term .xterm-viewport { background: var(--bg) !important; }
