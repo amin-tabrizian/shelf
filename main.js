@@ -1885,6 +1885,7 @@ ipcMain.handle("pop-out", (e, key, x, y) => {
 ipcMain.handle("pop-open", (e) => { const k = popOpens.get(e.sender.id); popOpens.delete(e.sender.id); return k || null; });
 // Opened in another window of this Mac: the session moves there, its Claude running on (the same connection). The
 // window that had it lets it go (term-moved); this one draws its screen afresh (see startTerm in renderer.js).
+ipcMain.handle("runs-here", (e, key) => { const t = terms.get(key); return !!t && t.ownerId !== e.sender.id && wins.has(t.ownerId); }); // (in another window of this Shelf)
 ipcMain.handle("take-term", (e, key) => {
   const t = terms.get(key), old = t?.owner;
   if (!t || t.ownerId === e.sender.id || !wins.has(e.sender.id)) return false;

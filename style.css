@@ -844,3 +844,9 @@ header.split #chat-btn { display: none; }
 /* Side by side: a line between the last session's ✕ and the whole app's buttons (with a side panel open, its own
    line is there already). */
 header:is(.split, :has(#chat-btn:not(.hidden))):not(:has(#top-bars > .changes-head:not(.hidden))) .top-actions::before { content: ""; flex: none; width: 1px; height: 18px; margin-right: 2px; background: color-mix(in srgb, var(--fg) 18%, transparent); }
+
+/* A session's title while dragged (see dragCard): a small window, its name, and where it goes. */
+.drag-card { position: fixed; left: -1000px; top: -1000px; width: 220px; padding: 9px 12px 11px; border-radius: 10px; background: #262626; border: 1px solid #3a3a3a; box-shadow: 0 8px 24px rgba(0,0,0,.45); color: var(--fg); font: 13px/1.35 var(--font); }
+.drag-card .dc-dots { height: 8px; width: 34px; margin-bottom: 8px; background: radial-gradient(circle 4px, #ff5f57 98%, transparent) 0 0 / 8px 8px no-repeat, radial-gradient(circle 4px, #febc2e 98%, transparent) 13px 0 / 8px 8px no-repeat, radial-gradient(circle 4px, #28c840 98%, transparent) 26px 0 / 8px 8px no-repeat; }
+.drag-card .dc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.drag-card .dc-hint { margin-top: 3px; color: var(--dim); font-size: 12px; }

@@ -155,6 +155,7 @@ contextBridge.exposeInMainWorld("api", {
   notify: call("notify"),
   onOpenSession: (fn) => ipcRenderer.on("open-session", (_e, key) => fn(key)),
   takeTerm: call("take-term"),
+  runsHere: call("runs-here"),
   popOut: call("pop-out"),
   popOpen: call("pop-open"),
   onTermMoved: (fn) => ipcRenderer.on("term-moved", (_e, key) => fn(key)),

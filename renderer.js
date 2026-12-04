@@ -1251,6 +1251,15 @@ async function popOpen() {
   for (let i = 0; i < 30 && !findSession(id); i++) await new Promise((r) => setTimeout(r, 500));
   openSession(id);
 }
+// What a session's title shows while dragged: a small window with its name, saying that out of this window it
+// opens in a window of its own (once the pointer leaves the window, nothing here can show more).
+function dragCard(e, id) {
+  const c = el("div", "drag-card");
+  c.append(el("div", "dc-dots"), el("div", "dc-name", findSession(id)?.title || "Session"), el("div", "dc-hint", "Let go outside: new window"));
+  document.body.append(c);
+  e.dataTransfer.setDragImage(c, 24, 14);
+  setTimeout(() => c.remove(), 0);
+}
 // A session's title dragged out of the window and let go there: it opens in a new window at that spot, or in the
 // Shelf window it was let go over (see pop-out in main.js). Let go inside this window: nothing.
 function popOutDrop(e, id) {
@@ -1275,6 +1284,7 @@ $("title").addEventListener("dragstart", (e) => {
   e.dataTransfer.setData("shelf/pane", activeId);
   e.dataTransfer.effectAllowed = "move";
   $("title").dataset.drag = activeId;
+  dragCard(e, activeId);
 });
 $("title").addEventListener("dragend", (e) => { const id = $("title").dataset.drag; delete $("title").dataset.drag; popOutDrop(e, id); });
 $("title").onclick = (e) => { if (activeId && !e.target.closest("input")) renameInHeader(); }; // (a click in the box places the cursor)
@@ -1601,7 +1611,7 @@ function makeTerm(id, cwd, hostName) {
   // of it; in its middle (the center half each way), the two swap.
   bar.draggable = true;
   bar.title = "Drag onto another session: to an edge to move it there, to the middle to swap";
-  bar.addEventListener("dragstart", (e) => { e.dataTransfer.setData("shelf/pane", id); e.dataTransfer.effectAllowed = "move"; });
+  bar.addEventListener("dragstart", (e) => { e.dataTransfer.setData("shelf/pane", id); e.dataTransfer.effectAllowed = "move"; dragCard(e, id); });
   bar.addEventListener("dragend", (e) => popOutDrop(e, id)); // (out of the window: a window of its own)
   const ZONES = ["swap-target", "drop-left", "drop-right", "drop-top", "drop-bottom"];
   const zoneAt = (e) => {
@@ -2389,7 +2399,10 @@ function closePane(id) {
 // with sessions on screen together, the session replaces the focused one.
 // A session open in another panel's window (it runs there) opens in that window, not here.
 function openSession(id, side = false) {
-  openSessionHere(id, side); // (run in another window of this Mac: it moves here, see startTerm)
+  // Running, not here: in another window of this Shelf it just moves here (see startTerm), with no "open elsewhere"
+  // question; those are for another Mac's Shelf or a Claude outside Shelf.
+  if (!terms.get(id)?.alive && live[id]) { window.api.runsHere(id).then((mine) => openSessionHere(id, side, mine)); return; }
+  openSessionHere(id, side);
 }
 // Opened in another window: it went there. Its view here goes; Claude runs on there.
 window.api.onTermMoved((id) => {
@@ -2407,7 +2420,7 @@ window.api.onTermMoved((id) => {
   else if (rest.length && activeId) openSession(activeId);
   renderList();
 });
-function openSessionHere(id, side = false) {
+function openSessionHere(id, side = false, mine = false) {
   const s = findSession(id);
   if (!s) return;
   // Leaving the new-session screen: the split comes back (#session is still hidden: room is checked without it).
@@ -2422,9 +2435,9 @@ function openSessionHere(id, side = false) {
   // In Shelf's tmux, kept or open in another Shelf (joinable): opening it here attaches to the same Claude. Running
   // anywhere else, such as a Terminal window: opening it here starts a second Claude on the same conversation.
   const here = terms.get(id)?.alive;
-  if (live[id]?.joinable && !here && !confirm(`"${s.title}" is open in Shelf ${s.host ? "on another Mac" : "on another Mac or window"}.\n\n` +
+  if (live[id]?.joinable && !here && !mine && !confirm(`"${s.title}" is open in Shelf ${s.host ? "on another Mac" : "on another Mac or window"}.\n\n` +
       "Opening it here joins the same Claude: both show it, and what you type in either goes to it. Open it?")) return undo();
-  const elsewhere = live[id] && !live[id].kept && !live[id].joinable && !here;
+  const elsewhere = live[id] && !live[id].kept && !live[id].joinable && !here && !mine;
   if (elsewhere && !confirm(`"${s.title}" is already running in another window (process ${live[id].pid}).\n\n` +
       "Opening it here starts a second copy of the same conversation. Open it anyway?")) return undo();
   if (extStatus.get(id) === "done") extStatus.set(id, "idle");
@@ -5932,6 +5945,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.445.0", items: [
+    "Dragging a session's title shows a small window with its name and \"Let go outside: new window\".",
+    "A session open in another window of this Shelf moves without asking (it said it was open in Shelf on another Mac).",
+  ] },
   { v: "1.444.0", items: [
     "Drag a session's title out of the window: it opens in a new window there. Drop it on another Shelf window to move it there.",
     "A session opened in another window moves to it, still running (before, the window that had it came to the front).",
