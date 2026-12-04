@@ -168,6 +168,7 @@ async function openChat(prompt = "") {
   homeSplit = null; // the new-session page is left: its split does not come back later
   activeId = id;
   makeTerm(id, cwd, host);
+  if (prompt) terms.get(id).firstPrompt = prompt;
   showTerm(id);
   renderList();
   await startTerm(id, args);
@@ -3033,6 +3034,7 @@ async function startNew() {
   activeId = id;
   if ($("keep-check").checked && !$("keep-label").classList.contains("hidden")) await window.api.setKeepAlive(id, true);
   makeTerm(id, newFolder, newHost);
+  if (prompt) terms.get(id).firstPrompt = prompt; // (shown in its chat view at once: see cvMake)
   showTerm(id);
   if (away) renderList();
   await startTerm(id, args);
@@ -5949,6 +5951,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.453.0", items: [
+    "Chat view of a new session: the first message (typed on the new-session page) shows at once, not when Claude has written it.",
+  ] },
   { v: "1.452.0", items: [
     "A host's connection that drops connects again by itself: after 2 s, then 5, 10, 30, then every minute (Enter: at once).",
     "Chat view: while not connected it says \"Disconnected · reconnecting…\", not Working from the last screen.",
@@ -6993,6 +6998,9 @@ function cvMake(id, t) {
   t.el.querySelector(".term-body").append(root);
   const cv = t.cv = { root, list, col, ask, btw, working, steps, line, wdot, wtext, ta, go, goal,
     meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
+  // The first message, typed on the new-session page (Claude starts with it): on its way at once, as one typed here;
+  // its conversation shows it only once Claude has written it (on a host, some seconds later).
+  if (t.firstPrompt) { cv.pending.push({ t: t.firstPrompt, match: t.firstPrompt, at: Date.now(), q: false }); delete t.firstPrompt; }
   const key = () => [...terms].find(([, x]) => x === t)?.[0]; // (its id now: /clear gives it a new one)
   // (a scroll bar only at its tallest: at a laptop's scale one line can be a fraction of a pixel too tall, as in fitPrompt)
   // (and its border on top: the box's height takes it in, so the text alone was 2 px too tall for it)
