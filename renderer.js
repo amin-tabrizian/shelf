@@ -1684,7 +1684,7 @@ function makeTerm(id, cwd, hostName) {
   term.onScroll(pinBottom);
   new ResizeObserver(() => { if (host.classList.contains("show") && !dragging()) fit.fit(); }).observe(host);
   // Dropped files: type their paths, like Terminal.app. Sent as a paste so Claude attaches images.
-  host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("shelf/row")) return; e.preventDefault(); host.classList.add("drop"); });
+  host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("shelf/row") || e.dataTransfer.types.includes("shelf/pane")) return; e.preventDefault(); host.classList.add("drop"); });
   host.addEventListener("dragleave", () => host.classList.remove("drop"));
   host.addEventListener("drop", async (e) => {
     e.preventDefault();
@@ -3032,7 +3032,7 @@ async function startNew() {
 // Files dropped on the home screen: add their paths to the prompt (Claude reads images from a path).
 // For a host, copy them there first, as in a terminal.
 const quotePath = (p) => p.replace(/([^\w@%+=:,./-])/g, "\\$1");
-$("home").addEventListener("dragover", (e) => { e.preventDefault(); $("home").classList.add("drop"); });
+$("home").addEventListener("dragover", (e) => { e.preventDefault(); if (!e.dataTransfer.types.includes("shelf/pane")) $("home").classList.add("drop"); });
 $("home").addEventListener("dragleave", (e) => { if (!$("home").contains(e.relatedTarget)) $("home").classList.remove("drop"); });
 $("home").addEventListener("drop", async (e) => {
   e.preventDefault();
@@ -5939,6 +5939,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.449.0", items: [
+    "Dragging a pane: no more white dotted outline (that one is for dropping files).",
+  ] },
   { v: "1.448.0", items: [
     "Chat view: a reply after a very large message (a PDF Claude read) no longer stays hidden; it showed only in the terminal.",
     "Side by side: dragging a pane, where it will go shows as a soft rounded panel that slides between the halves.",
