@@ -184,7 +184,7 @@ header { position: relative; }
 #top-bars .pane-bar.focused { color: var(--fg); }
 #top-bars .pane-title { flex: 0 1 auto; }
 .pane-title input { background: var(--bg); color: var(--fg); border: 1px solid var(--accent); border-radius: 4px; outline: none; padding: 0 4px; width: 260px; max-width: 100%; font: inherit; }
-#top-bars .pane-bar .x { margin-left: auto; }
+#top-bars .pane-bar .x { margin-left: 6px; }
 #top-bars .pane-title, #top-bars .pane-bar .x, #top-bars .shell-tab { -webkit-app-region: no-drag; }
 header.split :is(#title, #subtitle) { display: none; }
 /* The panel's name (see Settings), on a faded color of the panel: at the top of the sidebar, right of the window
@@ -837,7 +837,7 @@ body.see-through:has(#home:not(.hidden), #cockpit:not(.hidden)) header { backgro
    each pane's bar has its own), smaller in a pane's bar. */
 #chat-btn { flex: none; } /* (after the bar's spacer: at the right of the session's part, before the app's buttons) */
 header.split #chat-btn { display: none; }
-.pane-bar .view-seg { flex: none; margin-left: 6px; padding: 1px; gap: 1px; border-radius: 6px; }
+.pane-bar .view-seg { flex: none; margin-left: auto; padding: 1px; gap: 1px; border-radius: 6px; }
 .pane-bar .view-seg .seg-opt { width: 20px; height: 18px; border-radius: 5px; } /* (as small as the bar's ✕) */
 .pane-bar .view-seg svg { width: 12px; height: 12px; }
 #top-bars .pane-bar .view-seg { -webkit-app-region: no-drag; }

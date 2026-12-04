@@ -5939,6 +5939,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.447.0", items: [
+    "Side by side: each pane's chat or terminal switch is at the right of its bar, before the ✕, wherever the title ends.",
+  ] },
   { v: "1.446.0", items: [
     "Dragging a session's title: outside Shelf's windows an outline of the new window shows, full size, where it will open. Inside, no card.",
   ] },
