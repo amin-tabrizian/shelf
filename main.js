@@ -2982,8 +2982,7 @@ async function installUpdateFrom(text, from) {
   const ok = await dialog.showMessageBox(parent, {
     type: "question", buttons: ["Install", "Cancel"], defaultId: 0, cancelId: 1,
     message: `Install Shelf ${u.version}?`,
-    detail: `You have Shelf ${current}.${from ? ` From: ${from}` : ""}\n\nInstall only updates from the author of Shelf: ` +
-      "Shelf runs the update with access to your files, sessions and hosts.",
+    detail: `You have Shelf ${current}.`,
   });
   if (ok.response !== 0) return;
   try { putUpdate(u, files); } catch (e) { return say("Shelf could not install the update.", String(e.message || e)); }
@@ -4755,7 +4754,7 @@ async function readChat(p, id, m, holder) {
   try {
     if (older) { // earlier messages
       const before = Math.max(0, num(m.before)), b0 = Math.max(0, before - CHAT_MAX);
-      const part = await chatPart(host, f, b0, before - b0), { skip, items } = chatPartItems(part, true);
+      const part = await chatPart(host, f, b0, before - b0), { skip, end, items } = chatPartItems(part, true);
       return { older: true, start: end > skip ? part.b + skip : part.b, items: onlyLabel(id, items) }; // (no whole line in it: within a long line, on back past it)
     }
     const from = num(m.from), part = await chatPart(host, f, from, CHAT_MAX);

@@ -5939,6 +5939,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.451.0", items: [
+    "Chat view: earlier messages load again (1.450 stopped them), past a very large message too.",
+    "Installing an update: the question no longer shows the link or the warning, just your version.",
+  ] },
   { v: "1.450.0", items: [
     "Chat view: loading earlier messages no longer sticks at \"Loading earlier messages…\" past a very large message.",
   ] },
