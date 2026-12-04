@@ -1866,6 +1866,47 @@ ipcMain.handle("focus-owner", (e, key) => {
   t.owner.send("open-session", key);
   return true;
 });
+// Where a window opens for a session let go at (x, y) on the screen: its top bar there, kept on that screen.
+function popPlace(at, w, h) {
+  const area = screen.getDisplayNearestPoint(at).workArea;
+  return { x: Math.max(area.x, Math.min(at.x - 160, area.x + area.width - w)), y: Math.max(area.y, Math.min(at.y - 20, area.y + area.height - h)), width: w, height: h };
+}
+// While a session's title is dragged (key; null: the drag ended): outside Shelf's windows, an outline of the window
+// it would open in, at that size and place (see pop-out). No page can draw outside its window, so it is a window of
+// its own: see-through, not clickable, never focused. Over a Shelf window (a drop there moves it there): hidden.
+const ghost = { win: null, timer: null, until: 0 };
+function ghostHtml(name, w, h) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+.w{position:absolute;inset:6px;border-radius:12px;border:2px solid rgba(255,255,255,.55);background:rgba(28,28,28,.45);box-sizing:border-box;font:13px -apple-system,sans-serif;color:#eee}
+.t{height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.18)}
+.d{width:12px;height:12px;border-radius:50%;opacity:.8}.n{margin-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h{position:absolute;left:0;right:0;top:50%;text-align:center;color:rgba(255,255,255,.75);font-size:15px}</style>
+<div class="w"><div class="t"><span class="d" style="background:#ff5f57"></span><span class="d" style="background:#febc2e"></span><span class="d" style="background:#28c840"></span><span class="n">${esc(name)}</span></div><div class="h">New window</div></div>`;
+}
+ipcMain.on("drag-session", (e, key, name) => {
+  clearInterval(ghost.timer);
+  ghost.timer = null;
+  const from = wins.get(e.sender.id);
+  if (typeof key !== "string" || !from) { ghost.win?.hide(); return; }
+  const { width: w, height: h } = from.win.getBounds();
+  if (!ghost.win || ghost.win.isDestroyed()) {
+    ghost.win = new BrowserWindow({ frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false,
+      alwaysOnTop: true, show: false, webPreferences: { sandbox: true, javascript: false } });
+    ghost.win.setIgnoreMouseEvents(true);
+  }
+  ghost.win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(ghostHtml(String(name || "Session").slice(0, 200), w, h)));
+  ghost.until = Date.now() + 120000; // (a drag whose end was never told)
+  ghost.timer = setInterval(() => {
+    if (Date.now() > ghost.until || from.win.isDestroyed()) { clearInterval(ghost.timer); ghost.timer = null; ghost.win?.hide(); return; }
+    const p = screen.getCursorScreenPoint();
+    const over = [...wins.values()].some((x) => !x.win.isDestroyed() && x.win.isVisible() && !x.win.isMinimized() &&
+      (({ x: bx, y: by, width, height }) => p.x >= bx && p.x < bx + width && p.y >= by && p.y < by + height)(x.win.getBounds()));
+    if (over) { if (ghost.win.isVisible()) ghost.win.hide(); return; }
+    ghost.win.setBounds(popPlace(p, w, h));
+    if (!ghost.win.isVisible()) ghost.win.showInactive();
+  }, 30);
+});
 // A session's title bar dragged out of its window and let go (x, y: on the screen): over another window of Shelf, the
 // session moves there; elsewhere a new window of the same workspace opens there with it (see popOpen in renderer.js).
 const popOpens = new Map(); // a new window's webContents id -> the session it opens once ready
@@ -2714,11 +2755,7 @@ function createWindow(panelId = "default", fresh = false, at = null) {
     place.height = b.height;
   }
   // A session dragged out of a window (see pop-out): the new window's top bar where it was let go, on that screen.
-  if (at) {
-    const area = screen.getDisplayNearestPoint(at).workArea, w = place.width || 1400, h = place.height || 900;
-    place.x = Math.max(area.x, Math.min(at.x - 160, area.x + area.width - w));
-    place.y = Math.max(area.y, Math.min(at.y - 20, area.y + area.height - h));
-  }
+  if (at) Object.assign(place, popPlace(at, place.width || 1400, place.height || 900));
   const win = new BrowserWindow({
     title: (panel.name ? `Shelf: ${panel.name}` : "Shelf") + (n > 1 ? ` (${n})` : ""),
     width: 1400,
@@ -3041,7 +3078,7 @@ ipcMain.handle("colors-set", (_e, c) => {
   state.colors = { bg: hex6(c && c.bg, COLORS_DEFAULT.bg), fg: hex6(c && c.fg, COLORS_DEFAULT.fg) };
   saveState();
   matchTheme();
-  for (const w of BrowserWindow.getAllWindows()) { w.setBackgroundColor(isPanelWin(w) && seeThrough() ? "#00000000" : state.colors.bg); w.webContents.send("colors", state.colors); }
+  for (const w of BrowserWindow.getAllWindows()) { if (w === ghost.win) continue; w.setBackgroundColor(isPanelWin(w) && seeThrough() ? "#00000000" : state.colors.bg); w.webContents.send("colors", state.colors); }
   for (const pc of phone.conns) try { pc.ws.send(JSON.stringify({ t: "colors", ...colors() })); } catch {} // (the phone pages too)
   return state.colors;
 });

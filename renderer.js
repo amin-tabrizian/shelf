@@ -1251,15 +1251,9 @@ async function popOpen() {
   for (let i = 0; i < 30 && !findSession(id); i++) await new Promise((r) => setTimeout(r, 500));
   openSession(id);
 }
-// What a session's title shows while dragged: a small window with its name, saying that out of this window it
-// opens in a window of its own (once the pointer leaves the window, nothing here can show more).
-function dragCard(e, id) {
-  const c = el("div", "drag-card");
-  c.append(el("div", "dc-dots"), el("div", "dc-name", findSession(id)?.title || "Session"), el("div", "dc-hint", "Let go outside: new window"));
-  document.body.append(c);
-  e.dataTransfer.setDragImage(c, 24, 14);
-  setTimeout(() => c.remove(), 0);
-}
+// While a session's title is dragged, Shelf shows the new window where it would open, when the pointer is outside
+// its windows (see drag-session in main.js): no page can draw there.
+function dragCard(e, id) { window.api.dragSession(id, findSession(id)?.title || "Session"); }
 // A session's title dragged out of the window and let go there: it opens in a new window at that spot, or in the
 // Shelf window it was let go over (see pop-out in main.js). Let go inside this window: nothing.
 function popOutDrop(e, id) {
@@ -1286,7 +1280,7 @@ $("title").addEventListener("dragstart", (e) => {
   $("title").dataset.drag = activeId;
   dragCard(e, activeId);
 });
-$("title").addEventListener("dragend", (e) => { const id = $("title").dataset.drag; delete $("title").dataset.drag; popOutDrop(e, id); });
+$("title").addEventListener("dragend", (e) => { const id = $("title").dataset.drag; delete $("title").dataset.drag; window.api.dragSession(null); popOutDrop(e, id); });
 $("title").onclick = (e) => { if (activeId && !e.target.closest("input")) renameInHeader(); }; // (a click in the box places the cursor)
 
 // ---------- terminals ----------
@@ -1612,7 +1606,7 @@ function makeTerm(id, cwd, hostName) {
   bar.draggable = true;
   bar.title = "Drag onto another session: to an edge to move it there, to the middle to swap";
   bar.addEventListener("dragstart", (e) => { e.dataTransfer.setData("shelf/pane", id); e.dataTransfer.effectAllowed = "move"; dragCard(e, id); });
-  bar.addEventListener("dragend", (e) => popOutDrop(e, id)); // (out of the window: a window of its own)
+  bar.addEventListener("dragend", (e) => { window.api.dragSession(null); popOutDrop(e, id); }); // (out of the window: a window of its own)
   const ZONES = ["swap-target", "drop-left", "drop-right", "drop-top", "drop-bottom"];
   const zoneAt = (e) => {
     const r = host.getBoundingClientRect();
@@ -5945,6 +5939,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.446.0", items: [
+    "Dragging a session's title: outside Shelf's windows an outline of the new window shows, full size, where it will open. Inside, no card.",
+  ] },
   { v: "1.445.0", items: [
     "Dragging a session's title shows a small window with its name and \"Let go outside: new window\".",
     "A session open in another window of this Shelf moves without asking (it said it was open in Shelf on another Mac).",
