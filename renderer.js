@@ -5951,6 +5951,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.454.0", items: [
+    "Phone, Home Screen app: the chat box shows when iOS opens the page below the status bar (from Amin, PR #13).",
+  ] },
   { v: "1.453.0", items: [
     "Chat view of a new session: the first message (typed on the new-session page) shows at once, not when Claude has written it.",
   ] },
