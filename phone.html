@@ -403,7 +403,12 @@ function fitPage() {
   const screenH = innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
   const kb = !!vv && vv.height < (app ? screenH - 150 : window.innerHeight - 120);
   // (100vh: on the Home Screen it takes in the status bar; a height in px is cut off where iOS thinks the screen ends)
-  if (vv) { document.body.style.height = app && !kb ? "100vh" : vv.height + "px"; document.body.style.position = app && !kb ? "absolute" : ""; window.scrollTo(0, 0); }
+  // Only with the page under the status bar (an inset at the top). iOS can also open the icon with the page below the
+  // status bar (no inset at the top): there 100vh is still the whole screen, so the page went on under the screen's
+  // edge by the status bar's height, and the box was not seen. There, as in Safari: the height iOS gives.
+  const under = app && parseFloat(getComputedStyle(document.body).paddingTop) > 0;
+  const whole = under && !kb;
+  if (vv) { document.body.style.height = whole ? "100vh" : vv.height + "px"; document.body.style.position = whole ? "absolute" : ""; window.scrollTo(0, 0); }
   if (keep) requestAnimationFrame(() => { const c = $("chat"); c.scrollTop = c.scrollHeight; });
   // The keyboard up: no room kept for the home bar under the keys (the keyboard covers it).
   document.body.classList.toggle("kb", kb);
