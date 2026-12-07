@@ -5951,6 +5951,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.456.0", items: [
+    "Phone: the swipe back from the left edge is iOS's own, so the list no longer shows twice while swiping.",
+  ] },
   { v: "1.455.0", items: [
     "Phone, Home Screen app: swipe from the left edge of a session to go back to the list.",
     "Phone, Safari: the back gesture and back button return to the session list.",

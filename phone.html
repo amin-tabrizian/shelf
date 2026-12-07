@@ -150,9 +150,6 @@
      Claude's replies only. The terminal stays there underneath, unseen: what Shelf types goes into it, and its screen
      says whether Claude works or asks something. */
   #session { position: relative; }
-  /* Swiped from the left edge (see the edge swipe): the list behind, the session over it with a shadow. */
-  #list.peek { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; pointer-events: none; }
-  #session.swiping { z-index: 1; background: var(--bg); box-shadow: -8px 0 24px rgba(0,0,0,.35); }
   #session.chatmode #term { position: absolute; left: 0; right: 0; top: 60px; bottom: 0; visibility: hidden; pointer-events: none; }
   #session.chatmode #keys, #session.chatmode #smaller, #session.chatmode #bigger { display: none; }
   #session:not(.chatmode) #chat, #session:not(.chatmode) #chatbar, #session:not(.chatmode) #down { display: none; }
@@ -775,7 +772,7 @@ function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Sh
   chatMode = !cur.shell && saved("view") !== "term"; // (a terminal: no chat; the saved choice stays for sessions)
   $("session").classList.toggle("shellmode", !!cur.shell);
   showView("session");
-  // A step in the history: Safari's back (its edge swipe, its ‹) goes back to the list, not away from Shelf.
+  // A step in the history: iOS's back (its edge swipe, also on the Home Screen; Safari's ‹) goes back to the list.
   if (!(history.state && history.state.session)) history.pushState({ session: 1 }, "");
   $("title").textContent = cur.title;
   cur.ended = false;
@@ -819,68 +816,12 @@ function goBack() {
   backNow();
 }
 addEventListener("popstate", () => { if (!$("session").classList.contains("hidden")) backNow(); });
-let swipeReset = () => {}; // (see the edge swipe)
 function backNow() {
   send({ t: "close" });
   cur = null; reopen = false; making = null;
   if (term) { term.dispose(); term = null; }
   showView("list");
-  swipeReset();
   askList();
-}
-// On the Home Screen (no browser back there): a swipe from the screen's left edge goes back, the session sliding off
-// with the finger over the list, as in an iPhone app; let go before a third of the way (and slow): it comes back. In
-// Safari its own edge swipe does it (see startOpen).
-{
-  const S = $("session"), L = $("list"), EDGE = 24;
-  let sw = null;
-  const isApp = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const place = (x, anim) => {
-    S.style.transition = L.style.transition = anim ? "transform .22s cubic-bezier(.2, .8, .2, 1)" : "none";
-    S.style.transform = x ? `translateX(${x}px)` : "";
-    L.style.transform = `translateX(${(x - innerWidth) * 0.3}px)`; // (the list moves in a little behind it)
-  };
-  const peek = (on) => {
-    L.classList.toggle("hidden", !on && !S.classList.contains("hidden"));
-    L.classList.toggle("peek", on);
-    if (on) L.style.top = S.offsetTop + "px";
-    else { L.style.top = L.style.transform = L.style.transition = ""; S.style.transform = S.style.transition = ""; }
-    S.classList.toggle("swiping", on);
-  };
-  S.addEventListener("touchstart", (e) => {
-    sw = null;
-    if (!isApp() || e.touches.length !== 1 || e.touches[0].clientX > EDGE || !cur) return;
-    sw = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, dx: 0, on: false, t: e.timeStamp, v: 0 };
-  }, { capture: true, passive: true });
-  S.addEventListener("touchmove", (e) => {
-    if (!sw) return;
-    const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = Math.max(0, x - sw.x0), dy = y - sw.y0;
-    if (!sw.on) {
-      if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { sw = null; return; } // (a scroll)
-      if (dx < 12) return;
-      sw.on = true;
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // (the keyboard down)
-      peek(true);
-    }
-    e.preventDefault(); e.stopPropagation(); // (no scroll of the chat or the terminal under it)
-    sw.v = (dx - sw.dx) / Math.max(1, e.timeStamp - sw.t); sw.t = e.timeStamp; sw.dx = dx;
-    place(dx, false);
-  }, { capture: true, passive: false });
-  const end = () => {
-    const s0 = sw; sw = null;
-    if (!s0 || !s0.on) return;
-    if (s0.dx > innerWidth / 3 || s0.v > 0.5) {
-      place(innerWidth, true);
-      // (its styles put back once the list shows: see backNow; through the history that is a moment later)
-      setTimeout(() => { goBack(); setTimeout(() => { if (!S.classList.contains("hidden")) backNow(); }, 600); }, 220);
-    } else {
-      place(0, true);
-      setTimeout(() => peek(false), 220);
-    }
-  };
-  swipeReset = () => { if (L.classList.contains("peek")) peek(false); };
-  S.addEventListener("touchend", end, { capture: true });
-  S.addEventListener("touchcancel", end, { capture: true });
 }
 function setFont(n) {
   font = Math.min(26, Math.max(8, n));
