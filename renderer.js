@@ -5951,6 +5951,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.457.0", items: [
+    "Phone, Home Screen app: the swipe back from the left edge is Shelf's own again, in its colors, without iOS's white edges.",
+  ] },
   { v: "1.456.0", items: [
     "Phone: the swipe back from the left edge is iOS's own, so the list no longer shows twice while swiping.",
   ] },
