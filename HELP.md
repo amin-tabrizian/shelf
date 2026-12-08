@@ -258,7 +258,7 @@ Each chat runs in a different empty folder. Use a chat for a short question.
 
 A session can show as a chat, as on the phone. With **Chat view** on (in **Settings** > **Sessions**), sessions start as a chat. With it off, they start as a terminal. Either way, the two icons beside the session's name (chat and **</>**) switch a session between the two. With sessions side by side, each one's bar has its own.
 
-- You see your messages and the replies of Claude. Claude's tool calls and its notes as it works do not show. Scroll up for earlier messages.
+- You see your messages and the replies of Claude. Claude's tool calls and its notes as it works do not show. When a turn ends with no reply text (only thinking, as the terminal's "· summary"), its thinking shows instead, dimmed. Scroll up for earlier messages.
 - A reply taller than the chat shows from its start: read down. **↓** (bottom right) goes to the end.
 - While Claude works, **Working ·** and its current step show. Click it to see the steps since your last message. When only background work runs, **Working in the background…** shows.
 - When you stop Claude (■, Esc in the chat, or Esc in the terminal), the line says **Interrupted**, with a red dot, until your next message.
@@ -270,7 +270,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - ⌘-click a file path in a message (for example `main.js:120`) to open it in the file panel. ⌘⌥-click it to see its changes. This works as in the terminal.
 - A side question (`/btw`) shows as a card with its answer, until you click **Close** (or push Esc in the box) or send a message. The Cockpit's own `/btw` questions do not show: Shelf closes their box.
 - Voice: if Claude's voice dictation is on (`/voice`), hold Space in the empty box to speak, as in Claude's terminal. The line says **Listening…**. When you let go, the text that Claude writes goes into the box: read it, then push Enter. In tap mode (`/voice tap`), push Space once to start and once to stop. This works only for a session on this Mac, because Claude uses the microphone of the Mac.
-- When Claude asks a question, its choices show as buttons.
+- When Claude asks a question, its choices show as buttons. For a question with several answers, click the choices to tick them, then click **Submit** (or **Next**). The **Review your answers** step shows your answers, with **Submit answers** and **Cancel**.
 - Type in the box at the bottom. Push Enter to send, and Shift-Enter for a new line. While Claude works, push Esc (or click **■**) to stop Claude.
 - Type `/` to see commands (for example `/compact`, `/clear`, `/goal`). Push Tab or Enter to complete the first one, and Esc to close the list. Push ↑ in an empty box to bring back your earlier messages.
 - Paste an image (for example a screenshot), or drop a file onto the session. It shows above the box (an image as a small picture). Click × to remove it. It goes with your next message. For a session on a host, Shelf copies the file to the host first.

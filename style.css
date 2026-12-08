@@ -721,11 +721,17 @@ body.resizing .xterm { pointer-events: none; }
 .cv-btw .cv-q { color: var(--slate-hi); font-weight: 500; }
 .cv-btw-a { white-space: normal; line-height: 1.55; user-select: text; }
 .cv-btw button { align-self: flex-start; }
+.cv-ask button.box { position: relative; padding-left: 38px; }
+.cv-ask button.box .tick { position: absolute; left: 12px; top: 8px; width: 17px; height: 17px; box-sizing: border-box; border: 1.5px solid #8a8a8a; border-radius: 5px; font-size: 12px; line-height: 14px; text-align: center; color: #ffffff; }
+.cv-ask button.box.on { background: color-mix(in srgb, var(--done) 28%, #2a2a2a); }
+.cv-ask button.box.on .tick { background: var(--done); border-color: var(--done); }
+.cv-ask .cv-answer { overflow-wrap: anywhere; }
 .cv-ask button .cv-desc { display: block; font-size: 12px; font-weight: 400; opacity: .7; margin-top: 1px; }
 .cv-goal { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: color-mix(in srgb, var(--done) 75%, #dcdcdc); }
 .cv-goal .cv-ev-mark { color: var(--done); }
 /* Claude's replies as a reader expects them: paragraphs with space between, lists indented, headings, tables. */
 .cv-msg:not(.me) { white-space: normal; line-height: 1.6; }
+.cv-msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking, as the terminal's "· summary") */
 .cv-msg:not(.me) p { margin: 0 0 .75em; }
 .cv-msg:not(.me) > :last-child, .cv-msg:not(.me) li > :last-child { margin-bottom: 0; }
 .cv-msg:not(.me) :is(ul, ol) { margin: 0 0 .75em; padding-left: 1.4em; }

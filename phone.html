@@ -182,6 +182,7 @@
   .lost-note { margin-top: 4px; font-size: 12px; color: #d08770; }
   /* Claude's replies as a reader expects them: paragraphs with space between, lists indented, headings, tables. */
   .msg:not(.me) { white-space: normal; line-height: 1.55; }
+  .msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking) */
   .msg:not(.me) p { margin: 0 0 .7em; }
   .msg:not(.me) > :last-child, .msg:not(.me) li > :last-child { margin-bottom: 0; }
   .msg:not(.me) :is(ul, ol) { margin: 0 0 .7em; padding-left: 1.3em; }
@@ -1122,8 +1123,11 @@ setInterval(() => {
   if (!term || !chatMode || !cur || cur.ended || $("session").classList.contains("hidden")) return;
   const b = term.buffer.active, lines = [];
   for (let y = b.viewportY; y < b.viewportY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
-  const k0 = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l));
-  const f = k0 >= 0 && /Esc to close/.test(lines.slice(k0, k0 + 4).join(" ")) ? k0 : lines.findLastIndex((l) => /Esc to close/.test(l));
+  // (only near the screen's end, its last 8 lines with text: these words higher up, in a diff say, are not the box; as
+  // ckBoxEnd on the Mac)
+  const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
+  const k0 = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l)), e0 = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
+  const f = k0 >= near && /Esc to close/.test(lines.slice(k0, k0 + 4).join(" ")) ? k0 : e0 >= near ? e0 : -1;
   const q = f < 0 ? -1 : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l)), now = Date.now();
   if (q < 0) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
   const ql = [];
@@ -1186,7 +1190,8 @@ function renderChat(toEnd) {
   const shown = [], queue = [];
   const lastMe = chat.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
-  for (const [i, it] of chat.items.entries()) {
+  let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
+  for (let [i, it] of chat.items.entries()) {
     if (it.who === "step" || it.who === "meta") continue; // (steps: under Working, see showWorking; meta: the model and effort, at the top)
     if (it.who === "me" && chat.takenBack?.has(`${it.ts}|${it.t}`)) { backAt = i; continue; } // (stopped and put back in the box: see takenBack; its "Interrupted" too)
     if (it.kind === "interrupt" && backAt >= 0 && !chat.items.slice(backAt + 1, i).some((x) => x.who === "me" || x.who === "claude")) continue;
@@ -1195,14 +1200,21 @@ function renderChat(toEnd) {
     if (it.who === "queued") { queue.push(it.t); continue; }
     if (it.who === "unqueued") { const q = it.t ? queue.indexOf(it.t) : 0; if (q >= 0) queue.splice(q, 1); continue; } // (no text: the first)
     if (it.who === "me") { const i = queue.indexOf(it.t); if (i >= 0) queue.splice(i, 1); } // (it went to Claude)
-    if (it.who === "claude" && shown.length && shown[shown.length - 1].who === "claude") shown[shown.length - 1] = it; else shown.push(it);
+    // A turn with no text of Claude's, only thinking: its last thinking, at its end (see chatItems in main.js).
+    if (it.who === "thought") { seg.thought = it; continue; }
+    if (it.who === "turnend") { const th = !seg.said && seg.thought; seg = {}; if (!th) continue; it = th; }
+    if (it.who === "me") seg = {};
+    if (it.who === "claude") seg.said = true;
+    // (Claude's: the last of a turn; a thinking one after a reply, no message of yours between, a wakeup's say: both)
+    const prev = shown[shown.length - 1], said = (x) => x?.who === "claude" || x?.who === "thought";
+    if (said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
   }
   const lastShown = shown[shown.length - 1];
-  const replyItem = lastShown?.who === "claude" && chat.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
+  const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && chat.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return evNode(it);
-    const d = el("div", it.who === "me" ? "msg me" : "msg");
+    const d = el("div", it.who === "me" ? "msg me" : it.who === "thought" ? "msg sum" : "msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see meText)
     if (it.who === "me") meText(d, it.t);
@@ -1545,7 +1557,7 @@ function screenNow() {
     const answers = [];
     for (let k = review + 1; k < top; k++) {
       const x = strip(lines[k]);
-      if (!x) continue;
+      if (!x || /^Ready to submit/i.test(x)) continue; // (its question to the choices: not an answer)
       if (/^[●⚠]/.test(x) || !answers.length) answers.push(x.replace(/^●\s*/, "")); else answers[answers.length - 1] += " " + x;
     }
     return { working: false, mode, ask: { q: "Review your answers", detail: [], answers, opts: top >= 0 ? opts : [] } };

@@ -4500,10 +4500,13 @@ const ckClose = (id, s) => ckKey(id, s, "\x1b", "Escape");
 // Where /btw's box ends on a screen: the first line of its keys line ("⇧←/→ to browse · c to copy · f to fork · x to
 // clear history · Esc to close", or "c to copy · f to fork · Esc to close" with no history), which wraps over lines in
 // a narrow terminal (the phone's, say). -1 when the box is not there.
+// Only near the screen's end (its last 8 lines with text): text above it, a diff of these very words say, is not it.
 function ckBoxEnd(lines) {
+  const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
   const k = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l));
-  if (k >= 0 && /Esc to close/.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
-  return lines.findLastIndex((l) => /Esc to close/.test(l));
+  if (k >= near && /Esc to close/.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
+  const e = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l)); // (its keys line ends so)
+  return e >= near ? e : -1;
 }
 const ckBoxShown = (screen) => ckBoxEnd(screen.split("\n")) >= 0;
 // The Cockpit's own questions, as a /btw line shows them (cut short, in the box's history).
@@ -5951,6 +5954,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.458.0", items: [
+    "Chat view (Mac and phone): a turn that ends with no reply text, only thinking, shows its thinking, dimmed (as the terminal's \"· summary\").",
+    "Chat view: questions with several answers have boxes to tick and a Submit button, and the \"Review your answers\" step shows.",
+    "Chat view (Mac and phone): text mentioning /btw and \"Esc to close\" higher up on the screen no longer shows as a /btw card.",
+  ] },
   { v: "1.457.0", items: [
     "Phone, Home Screen app: the swipe back from the left edge is Shelf's own again, in its colors, without iOS's white edges.",
   ] },
@@ -7417,7 +7425,8 @@ function cvRender(t, toEnd) {
   const end = toEnd || cvAtEnd(cv), shown = [], queue = [];
   const lastMe = cv.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
-  for (const [i, it] of cv.items.entries()) {
+  let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
+  for (let [i, it] of cv.items.entries()) {
     if (it.who === "step" || it.who === "meta") continue; // (meta: the model and effort, shown by the box)
     if (it.who === "me" && cv.takenBack?.has(`${it.ts}|${it.t}`)) { backAt = i; continue; } // (stopped and put back in the box: see cvTakenBack; its "Interrupted" too)
     if (it.kind === "interrupt" && backAt >= 0 && !cv.items.slice(backAt + 1, i).some((x) => x.who === "me" || x.who === "claude")) continue;
@@ -7426,14 +7435,21 @@ function cvRender(t, toEnd) {
     if (it.who === "queued") { queue.push(it.t); continue; }
     if (it.who === "unqueued") { const i = it.t ? queue.indexOf(it.t) : 0; if (i >= 0) queue.splice(i, 1); continue; } // (no text: the first)
     if (it.who === "me") { const i = queue.indexOf(it.t); if (i >= 0) queue.splice(i, 1); } // (it went to Claude)
-    if (it.who === "claude" && shown.length && shown[shown.length - 1].who === "claude") shown[shown.length - 1] = it; else shown.push(it);
+    // A turn with no text of Claude's, only thinking: its last thinking, at its end (see chatItems in main.js).
+    if (it.who === "thought") { seg.thought = it; continue; }
+    if (it.who === "turnend") { const th = !seg.said && seg.thought; seg = {}; if (!th) continue; it = th; }
+    if (it.who === "me") seg = {};
+    if (it.who === "claude") seg.said = true;
+    // (Claude's: the last of a turn; a thinking one after a reply, no message of yours between, a wakeup's say: both)
+    const prev = shown[shown.length - 1], said = (x) => x?.who === "claude" || x?.who === "thought";
+    if (said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
   }
   const lastShown = shown[shown.length - 1];
-  const replyItem = lastShown?.who === "claude" && cv.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
+  const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && cv.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return cvEvent(it);
-    const d = el("div", it.who === "me" ? "cv-msg me" : "cv-msg");
+    const d = el("div", it.who === "me" ? "cv-msg me" : it.who === "thought" ? "cv-msg sum" : "cv-msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see cvMeText)
     if (it.who === "me") cvMeText(d, it.t);
@@ -7692,29 +7708,56 @@ function cvScreenNow(term) {
     for (let i = pi + 1; i < lines.length && !/^─{10,}/.test(lines[i]); i++) out.push(lines[i]);
     input = out.map((l) => l.trim()).filter(Boolean).join(" ");
   }
-  const h = last.findLast((i) => /Esc to cancel/.test(lines[i])) ?? -1;
-  if (h < 0) return { working, mode, ask: notClaudeAsk(lines, working), compacting, voice, input };
+  let h = last.findLast((i) => /Esc to cancel/.test(lines[i])) ?? -1;
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
-  let top = -1;
+  // A form's last step, "Review your answers" (after its last question, or its Submit row): no hint under it; its
+  // choices ("1. Submit answers", "2. Cancel") are Claude's last lines, and the form's tabs ("✔ Submit") are above it.
+  // (As on the phone: see screenNow in phone.html.)
+  let review = -1;
+  if (h < 0 && last.length) {
+    const end = last[last.length - 1], r = lines.findLastIndex((l) => /^\s*Review your answers\s*$/.test(l));
+    if (r > 0 && end - r < 40 && CHOICE.test(strip(lines[end])) && lines.slice(Math.max(0, r - 3), r).some((l) => /✔ Submit/.test(l))) { review = r; h = end + 1; }
+  }
+  if (h < 0) return { working, mode, ask: notClaudeAsk(lines, working), compacting, voice, input };
+  // A question with many answers: its choices are boxes ("[ ]", "[✔]": a number toggles one), and a row under them,
+  // "Submit" (or "Next", in a form with more questions), goes on (as → does).
+  const BOX = /^\[([^\]])\]\s*/, GO = /^(?:[❯›>]\s*)?(Submit|Next)$/;
+  let go = "", top = -1;
   for (let i = h - 1; i >= Math.max(0, h - 40); i--) {
     const m = CHOICE.exec(strip(lines[i]));
     if (!m) continue;
-    // The lines under a choice (to the next one, an empty line or a rule): its description, or the rest of a long one.
+    // The lines under a choice (to the next one, an empty line, a rule or the Submit row): its description, or the
+    // rest of a long one.
     const more = [];
-    for (let k = i + 1; k < h && strip(lines[k]) && !CHOICE.test(strip(lines[k])) && !/^[─━╌╍╰╯-]+$/.test(strip(lines[k])); k++) more.push(strip(lines[k]));
-    opts.unshift({ n: m[1], label: m[2], desc: more.join(" ") });
+    let k = i + 1;
+    for (; k < h && strip(lines[k]) && !CHOICE.test(strip(lines[k])) && !GO.test(strip(lines[k])) && !/^[─━╌╍╰╯-]+$/.test(strip(lines[k])); k++) more.push(strip(lines[k]));
+    if (k < h && GO.test(strip(lines[k]))) go = GO.exec(strip(lines[k]))[1];
+    const o = { n: m[1], label: m[2], desc: more.join(" ") }, b = BOX.exec(o.label);
+    if (b) { o.on = b[1] !== " "; o.label = o.label.slice(b[0].length); }
+    opts.unshift(o);
     top = i;
     if (m[1] === "1") break;
+  }
+  const many = opts.some((o) => "on" in o);
+  // The review: the answers (each "● question" and "→ answer" under it, maybe on more lines) under its title.
+  if (review >= 0) {
+    const answers = [];
+    for (let k = review + 1; k < top; k++) {
+      const x = strip(lines[k]);
+      if (!x || /^Ready to submit/i.test(x)) continue; // (its question to the choices: not an answer)
+      if (/^[●⚠]/.test(x) || !answers.length) answers.push(x.replace(/^●\s*/, "")); else answers[answers.length - 1] += " " + x;
+    }
+    return { working: false, mode, ask: { q: "Review your answers", detail: [], answers, opts: top >= 0 ? opts : [] }, voice: false, input: "" };
   }
   // The question: the lines above the choices (past empty lines right above them), up to an empty line or a rule.
   const q = [];
   let qi = top;
-  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔]/.test(x)) break; q.unshift(x); qi = i; }
+  for (let i = top - 1; i >= 0 && q.length < 3; i--) { const x = strip(lines[i]); if (!x && !q.length) continue; if (!x || /^[─━╌╍╭╮-]+$/.test(x) || /^[☐☒✔←]/.test(x)) break; q.unshift(x); qi = i; }
   // "Type something." and "Chat about this" (a question's own way to answer in words): the box does that (text sent
   // while it asks goes instead of an answer).
   const shown = opts.filter((o) => !/^(type something|chat about this)\.?$/i.test(o.label));
-  return { working: false, mode, ask: { q: q.join(" "), detail: askDetail(lines, qi, q.join(" ")), opts: top >= 0 ? shown : [] }, voice: false, input: "" };
+  return { working: false, mode, ask: { q: q.join(" "), detail: askDetail(lines, qi, q.join(" ")), opts: top >= 0 ? shown : [], many, go: many ? go || "Submit" : "" }, voice: false, input: "" };
 }
 function cvScreen(t) {
   const cv = t.cv, id = [...terms].find(([, x]) => x === t)?.[0];
@@ -7751,8 +7794,16 @@ function cvScreen(t) {
   cv.ask.classList.toggle("hidden", !s.ask || raw);
   if (s.ask) {
     const btn = (label, cls, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
+    // Many answers: a box on each choice, filled when chosen (a click toggles it); Submit or Next (→) is the green one.
+    const pick = (o, i) => {
+      const b = btn(o.label, s.ask.many ? (o.on ? "box on" : "box") : i ? "" : "first", () => window.api.termWrite(id, o.n));
+      if (s.ask.many) b.prepend(el("span", "tick", o.on ? "✓" : ""));
+      if (o.desc) b.append(el("span", "cv-desc", o.desc));
+      return b;
+    };
     cv.ask.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "cv-detail code" : "cv-detail", d.t)), el("div", "cv-q", s.ask.q || "Claude asks:"),
-      ...s.ask.opts.map((o, i) => { const b = btn(o.label, i ? "" : "first", () => window.api.termWrite(id, o.n)); if (o.desc) b.append(el("span", "cv-desc", o.desc)); return b; }));
+      ...(s.ask.answers || []).map((a) => el("div", "cv-answer", a)),
+      ...s.ask.opts.map(pick), ...(s.ask.go ? [btn(s.ask.go, "first", () => window.api.termWrite(id, "\x1b[C"))] : []));
   }
   cvWorking(t);
   cvGoIcon(t);

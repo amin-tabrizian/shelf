@@ -4877,7 +4877,11 @@ function chatItems(text) {
     }
     if (e.type === "system") {
       const c = String(e.content || "").replace(/<\/?local-command-std(out|err)>/g, "");
-      if (e.subtype === "compact_boundary") ev("info", "Conversation compacted", ts);
+      // A turn's end ({ who: "turnend" }), and Claude's thinking ({ who: "thought" }, when it has text): a turn that
+      // ends with no text shows its last thinking instead, as the terminal does ("· summary"; see cvRender). (Decided
+      // there: these are read in parts, a turn's text can be in an earlier one.)
+      if (e.subtype === "turn_duration") out.push({ who: "turnend", t: "", ts });
+      else if (e.subtype === "compact_boundary") ev("info", "Conversation compacted", ts);
       else if (e.subtype === "local_command") { if (!/<command-name>/.test(c)) ev("cmd", c.replace(/<\/?[a-z-]+>/g, ""), ts); } // (the command itself: shown as you typed it)
       else if (e.subtype === "away_summary") ev("recap", c, ts);
       else if (e.level === "error" || e.level === "warning") ev("error", c, ts);
@@ -4918,6 +4922,7 @@ function chatItems(text) {
         if (!x) continue;
         const t = x.type === "text" ? String(x.text || "").trim() : "";
         if (t && t !== "No response requested.") out.push({ who: "claude", t, ts });
+        else if (x.type === "thinking" && String(x.thinking || "").trim()) out.push({ who: "thought", t: String(x.thinking).trim(), ts });
         else if (x.type === "tool_use") { const label = stepLabel(x.name, x.input || {}); if (label) out.push({ who: "step", t: label, ts }); }
       }
     }
