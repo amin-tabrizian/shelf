@@ -159,7 +159,7 @@ With **Keep running**, Claude runs in `tmux`. The session continues when you qui
 This function is available only if `tmux` is installed on the computer where the session runs.
 
 - To set it for a session, push ⇧⌘L or use the session menu. If Shelf must start Claude again, approve it. The conversation stays.
-- To set it for a new session, select **keep running** on the new-session page or push ⌘J.
+- To set it for a new session, select **keep running** on the new-session page or push ⌘J. Shelf remembers your choice for each host and for this Mac.
 - When you open the session again, Shelf connects to the same Claude.
 - To stop a session that keeps running, select **Stop session**.
 - When This Mac sleeps, its sessions stop until it wakes. Select **Keep Mac awake while it runs** to prevent this.
@@ -274,7 +274,7 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - Type in the box at the bottom. Push Enter to send, and Shift-Enter for a new line. While Claude works, push Esc (or click **■**) to stop Claude.
 - Type `/` to see commands (for example `/compact`, `/clear`, `/goal`). Push Tab or Enter to complete the first one, and Esc to close the list. Push ↑ in an empty box to bring back your earlier messages.
 - Paste an image (for example a screenshot), or drop a file onto the session. It shows above the box (an image as a small picture). Click × to remove it. It goes with your next message. For a session on a host, Shelf copies the file to the host first.
-- If the session's connection dropped (Disconnected in the terminal), a message you send connects it again first, then goes to Claude. If a message does not get to Claude, it shows **Not sent**. Click it to put the text back in the box.
+- If the session's connection dropped (Disconnected in the terminal), a message you send connects it again first, then goes to Claude. If a message does not get to Claude, it shows **Not sent** (only after Shelf has read the conversation again, at least 30 seconds after you sent it). Click it to put the text back in the box.
 - A message that you send while Claude works shows **Queued** until Claude takes it, as in the terminal. Click **Send now** to give it to Claude at once (as Ctrl-X Ctrl-S in the terminal). Click **Edit** to take the queued messages back into the box to change them (as ↑ in the terminal).
 - While Claude compacts the conversation, the chat says **Compacting conversation…**. A message that you send meanwhile shows **Queued · sends after compacting**, and goes when compacting is done.
 - Important events show as colored lines: the output of a command (for example **Goal set** after `/goal`), **Goal met**, **Interrupted**, a compacted conversation, the recap of Claude, and errors.

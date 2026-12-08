@@ -235,13 +235,15 @@ def read_session(text):
             c = (d.get("message") or {}).get("content")
             if isinstance(c, list):
                 c = next((b.get("text") for b in c if isinstance(b, dict) and b.get("type") == "text"), None)
+            if isinstance(c, str):
+                c = unpasted(c)  # (a paste: without the tags around it)
             # A command with words after it ("/goal <what>"): as typed (see sessionInfo in main.js). Not a bare one.
             if isinstance(c, str) and c.startswith("<"):
                 n = re.search(r"<command-name>([^<]*)</command-name>", c)
                 a = re.search(r"<command-args>([\s\S]*?)</command-args>", c)
                 if n and a and a.group(1).strip():
                     c = n.group(1).strip() + " " + a.group(1).strip()
-            if isinstance(c, str) and not c.startswith("<"):
+            if isinstance(c, str) and c and not cc_note(c):
                 info["first"] = c[:300]
                 info["first_uuid"] = d.get("uuid")
                 break
@@ -463,6 +465,19 @@ try:
 except (OSError, ValueError):
     ACTIVITY_STATE = {}
 FOREVER = 1e18
+# As unpasted and ccNote in main.js: a message without the tags Claude Code wraps a paste in, and whether text is one
+# of Claude Code's own notes (one of its tags first), not something you wrote.
+def unpasted(c):
+    return re.sub(r"</?pasted_content[^>]*>", "", c).strip()
+
+
+CC_NOTE = re.compile(r"^<[a-z]+(?:[-_][a-z]+)+[\s>/]", re.I)
+
+
+def cc_note(t):
+    return bool(CC_NOTE.match(t))
+
+
 DONE_STATUS = re.compile(r"<task-id>([^<]+)</task-id>.*?<status>(completed|failed|stopped|killed|cancelled|error|timeout)</status>")
 
 

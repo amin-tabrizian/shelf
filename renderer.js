@@ -111,10 +111,14 @@ const remoteSessions = () => [...remote.values()].flatMap((r) => r.sessions || [
 // A chat runs in a folder of its own under ~/.cache/shelf/chats (see quick-info in main.js), here or on a host.
 const CHAT_PATH = /\/\.cache\/shelf\/chats\/[0-9a-f-]{36}$/;
 const BOT_PATH = /\/\.cache\/shelf\/bots\/[a-z0-9][a-z0-9-]{0,59}$/; // a bot's folder (see bot-create in main.js)
+// Sessions being deleted: left out of every list from the moment you confirm (else, once off screen, one still listed
+// came back in Active until the next listing). A minute on, its files are gone, so no listing has it.
+const deleting = new Map(); // id -> when
 const allSessions = () => {
-  const known = [...sessions, ...remoteSessions()];
+  for (const [k, at] of deleting) if (Date.now() - at > 60000) deleting.delete(k);
+  const known = [...sessions, ...remoteSessions()].filter((s) => !deleting.has(s.id));
   for (const s of known) { if (CHAT_PATH.test(s.cwd)) s.chat = true; if (BOT_PATH.test(s.cwd)) s.bot = true; }
-  return [...pending.filter((p) => !known.some((s) => s.id === p.id)), ...known];
+  return [...pending.filter((p) => !deleting.has(p.id) && !known.some((s) => s.id === p.id)), ...known];
 };
 const sidOf = (s) => s.sid || s.id; // Claude's session ID (remote keys are "<host>::<id>")
 const where = (s) => baseName(s.cwd); // the sidebar shows one connection, so the host is not repeated
@@ -222,6 +226,7 @@ async function deleteSession(s) {
 async function removeSession(s, again = true) { // again: list the sessions again after (once, for a folder: see deleteFolder)
   const t = terms.get(s.id);
   if (t) t.stopped = true;
+  deleting.set(s.id, Date.now()); extStatus.delete(s.id); ckHold.delete(s.id);
   if (live[s.id]?.kept) await (s.host ? window.api.remoteStop(s.host, sidOf(s)) : window.api.localStop(s.id));
   if (t?.alive) {
     window.api.termKill(s.id);
@@ -2071,7 +2076,7 @@ function dialogShown(term) {
     const line = buf.getLine(i)?.translateToString(true) || "";
     if (!line.trim()) continue;
     seen++;
-    if (/Esc to cancel/.test(line)) return true;
+    if (/(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(line)) return true;
   }
   return false;
 }
@@ -2081,7 +2086,7 @@ function dialogShown(term) {
 function workShown(term) {
   const buf = term.buffer.active, lines = [];
   for (let y = buf.baseY; y < buf.baseY + term.rows; y++) { const l = buf.getLine(y)?.translateToString(true) || ""; if (l.trim()) lines.push(l); }
-  return lines.slice(-4).some((l) => /esc to interrupt/i.test(l)) || lines.slice(-10).some((l) => /^\s*[^\w\s]\s+\w[\w ]*…\s*\(/.test(l));
+  return lines.slice(-4).some((l) => /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l)) || lines.slice(-10).some((l) => /^\s*[·✢✳✶✻✽*]\s+\w[\w ]*…\s*\(/.test(l));
 }
 
 function scheduleCheck(id) {
@@ -2601,6 +2606,7 @@ function setHost(h) {
   $("who").textContent = newHost ? (newHost.includes("@") ? newHost.split("@")[0] : remote.get(newHost)?.user || "") : userName;
   const canKeep = newHost ? remote.get(newHost)?.tmux !== false : localTmux;
   $("keep-label").classList.toggle("hidden", !canKeep);
+  keepShow(keepWanted(newHost));
   $("keep-label").title = (newHost ? "Claude keeps running on the host when you disconnect or quit Shelf"
     : "Claude keeps running after Shelf quits") + " (⌘J)";
   updateSend();
@@ -2667,7 +2673,14 @@ async function loadAgents() {
   $("agent-pick").classList.toggle("hidden", !list.length);
   $("agent-select").onchange();
 }
-$("keep-check").onchange = () => { $("keep-mark").textContent = $("keep-check").checked ? "[x]" : "[ ]"; };
+// "keep running" on the new-session page: as you last left it for that host (or this Mac), in this workspace.
+function keepKey(h) { return `keepNew:${panel.id}:${h || ""}`; }
+function keepWanted(h) { try { return localStorage.getItem(keepKey(h)) === "1"; } catch { return false; } }
+function keepShow(on) { $("keep-check").checked = on; $("keep-mark").textContent = on ? "[x]" : "[ ]"; }
+$("keep-check").onchange = () => {
+  keepShow($("keep-check").checked);
+  try { localStorage.setItem(keepKey(newHost), $("keep-check").checked ? "1" : "0"); } catch {}
+};
 
 // The prompt grows with its text, like a terminal line that wraps.
 // Its scroll bar only once it is at its tallest (40% of the window): at a scale such as a laptop's, its one line of
@@ -5959,6 +5972,14 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.460.0", items: [
+    "Chat view (Mac and phone): a message you paste that has Claude Code's tags in it (such as \"<bash-stdout>\" in a terminal's output) no longer goes missing from the chat, and one that starts with \"<\" (pasted HTML or XML) shows too.",
+    "Chat view (Mac and phone): a message no longer shows \"Not sent\" for a moment when you come back to a session; it says so only when a read of the conversation 30 s after it went does not have it.",
+    "Status and chat view: words such as \"Esc to cancel\" or \"esc to interrupt\" in Claude's reply or at its prompt no longer show the session as needing input or working, and a bulleted reply line no longer counts as Claude's spinner.",
+    "A session's name from a pasted first message no longer shows Claude Code's paste tags.",
+    "Deleting a session no longer shows it in the sidebar for a moment before it goes.",
+    "New-session page: keep running stays as you left it, for each host and this Mac.",
+  ] },
   { v: "1.459.0", items: [
     "A session read in another Shelf (your phone on another Mac's Shelf or a server, say) is no longer blue here a few seconds later, and the other way around. Shelf keeps what you read in ~/.cache/shelf/seen.json on the computer where the session runs.",
   ] },
@@ -7180,7 +7201,7 @@ async function cvSend(id, t, text) {
     if (!t.alive) return;
     await pause(500);
   }
-  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /Esc to close/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
+  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)Esc to close\b/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   // Its Enter can be missed (on a host the paste takes longer to land, and Claude took Enter as part of it): the
   // message then sits at Claude's prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
@@ -7373,10 +7394,11 @@ function cvPoll(id, t) {
   const cv = t.cv;
   if (!cv || cv.busy || Date.now() - cv.polledAt < (id.includes("::") ? 3000 : 1300)) return;
   cv.busy = true;
-  cv.polledAt = Date.now();
+  const at = cv.polledAt = Date.now();
   window.api.chatRead(id, { from: cv.from }).then((m) => {
     cv.busy = false;
     if (!m || m.error) return;
+    cv.readAt = at; // (a read begun then: what was in the conversation by that time is in it; see the "Not sent" check)
     if (m.reset) { cv.items = []; cv.start = m.start || 0; cv.unqueued.clear(); }
     if (m.def) cv.def = m.def;
     if ("live" in m) cv.live = m.live;
@@ -7398,7 +7420,9 @@ setInterval(() => {
     cvPoll(id, t);
     cvScreen(t);
     cvBtw(t, id);
-    const lost = t.cv.pending.filter((p) => !p.lost && !p.ok && Date.now() - p.at > 30000 && !t.cv.scr.working);
+    // Not sent: not in a read of the conversation begun 30 s after it went (not just 30 s on: back to a session after a
+    // while, it said "Not sent" until the next read brought it in, with Claude's answer).
+    const lost = t.cv.pending.filter((p) => !p.lost && !p.ok && (t.cv.readAt || 0) - p.at > 30000 && !t.cv.scr.working);
     if (lost.length) { for (const p of lost) p.lost = true; cvRender(t); }
   }
 }, 700);
@@ -7684,7 +7708,7 @@ function askDetail(lines, qi, q) {
 // such as a login check before it starts ("… credentials? [y/n]", "Password:"): its last lines, as a question that
 // is answered in the terminal.
 function notClaudeAsk(lines, working) {
-  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /\? for shortcuts|esc to interrupt|Esc to cancel/i.test(l))) return null;
+  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return null;
   const text = lines.map((l) => l.trim()).filter(Boolean);
   if (!text.length || !/(\[[yn]\/[yn]\]|\([yn]\/[yn]\)|[?:])$/i.test(text[text.length - 1])) return null;
   return { q: text.slice(-3).join(" ").slice(0, 400), detail: [], opts: [], other: true };
@@ -7696,15 +7720,15 @@ function cvScreenNow(term) {
   // same words in it (this one did: Esc went before a message, and stopped Claude).
   const last = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-4);
   // (or its spinner line above the prompt: "✻ Whirlpooling… (running Stop hook · 15s …)")
-  const working = last.some((i) => /esc to interrupt/i.test(lines[i])) ||
-    lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-10).some((i) => /^\s*[^\w\s]\s+\w[\w ]*…\s*\(/.test(lines[i]));
+  const working = last.some((i) => /(^\s*|[·(]\s*)esc to interrupt\b/i.test(lines[i])) ||
+    lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-10).some((i) => /^\s*[·✢✳✶✻✽*]\s+\w[\w ]*…\s*\(/.test(lines[i]));
   // Compacting (/compact, or on its own): its spinner line, "✶ Compacting conversation… (5s · ↓ 364 tokens)".
   const compacting = working && lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-10).some((i) => /^\s*\S\s+Compacting conversation…/.test(lines[i]));
   // Claude's mode, from its footer ("⏵⏵ auto mode on", "⏸ plan mode on"; none shown: the default one).
   let mode = "";
   const foot = lines.filter((l) => l.trim()).slice(-6); // (its last lines with text)
   for (const l of foot) { const m = /(?:⏵⏵|⏸|⏵)\s*([^·(]+?)\s+on\b/.exec(l); if (m) mode = m[1].trim(); }
-  if (!mode && foot.some((l) => /\? for shortcuts/.test(l))) mode = "default mode";
+  if (!mode && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l))) mode = "default mode";
   // Voice (/voice, Space held at its prompt): "keep holding…" in the footer, then "listening…" above the prompt.
   const voice = foot.some((l) => /\b(?:keep holding|listening|transcribing)…/i.test(l));
   // What sits at Claude's prompt: the line after the rule above it ("❯" and a no-break space: your earlier messages in
@@ -7716,7 +7740,7 @@ function cvScreenNow(term) {
     for (let i = pi + 1; i < lines.length && !/^─{10,}/.test(lines[i]); i++) out.push(lines[i]);
     input = out.map((l) => l.trim()).filter(Boolean).join(" ");
   }
-  let h = last.findLast((i) => /Esc to cancel/.test(lines[i])) ?? -1;
+  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(lines[i])) ?? -1;
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
   // A form's last step, "Review your answers" (after its last question, or its Submit row): no hint under it; its

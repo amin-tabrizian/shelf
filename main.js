@@ -321,13 +321,14 @@ function readSession(text) {
       let c = d.message && d.message.content;
       // Content is a string, or a list of blocks when the prompt came with images or context.
       if (Array.isArray(c)) c = (c.find((b) => b.type === "text") || {}).text;
+      if (typeof c === "string") c = unpasted(c); // (a paste: without the tags around it)
       // A command with words after it ("/goal <what>"): as you typed it (one that starts with /goal has no other first
       // message, and was hidden as empty). Not a bare one (/model, /clear): that is not a conversation yet.
       if (typeof c === "string" && c.startsWith("<")) {
         const n = /<command-name>([^<]*)<\/command-name>/.exec(c), a = /<command-args>([\s\S]*?)<\/command-args>/.exec(c);
         if (n && a && a[1].trim()) c = `${n[1].trim()} ${a[1].trim()}`;
       }
-      if (typeof c === "string" && !c.startsWith("<")) {
+      if (typeof c === "string" && c && !ccNote(c)) {
         info.first = c;
         info.firstUuid = d.uuid;
         break;
@@ -520,7 +521,7 @@ function scanActivity(line, c) {
     try {
       let t = (JSON.parse(line).message || {}).content;
       if (Array.isArray(t)) t = (t.find((b) => b.type === "text") || {}).text;
-      if (typeof t === "string" && t.trim() && !t.startsWith("<")) c.typedIn = [...(c.typedIn || []), { at: ts, t: t.slice(0, 300) }].slice(-5);
+      if (typeof t === "string" && (t = unpasted(t)) && !ccNote(t)) c.typedIn = [...(c.typedIn || []), { at: ts, t: t.slice(0, 300) }].slice(-5);
     } catch {}
   }
   // A /goal keeps Claude working turn after turn: after each turn a goal_status record says whether it is met.
@@ -1513,7 +1514,7 @@ async function paneMode(sid, host) {
   let mode = "";
   for (const l of foot) { const x = /(?:⏵⏵|⏸|⏵)\s*([^·(]+?)\s+on\b/.exec(l); if (x) mode = x[1].trim(); }
   if (mode) return mode.replace(/ mode$/, "").replace(/^accept edits?$/, "accept edits");
-  return !foot.some((l) => /Esc to cancel/i.test(l)) && foot.some((l) => /\? for shortcuts|^\s*❯/.test(l)) ? "manual" : ""; // (an older Claude shows no mode for its default one)
+  return !foot.some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l)) && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /^\s*❯/.test(l)) ? "manual" : ""; // (an older Claude shows no mode for its default one)
 }
 const PANE_MODES = ["manual", "accept edits", "plan", "auto"];
 // Type "/rename <name>" into a session that runs in Shelf's tmux but is not open in this window (kept here or on a
@@ -1524,7 +1525,7 @@ const PANE_SCREEN = (T, sid) => `for n in shelf-${sid} shelfx-${sid}; do ${T} ha
 function promptFree(screen) {
   const lines = screen.split("\n");
   // A question of Claude's: its keys line is one of the last 4 lines with text (the conversation above can have the words).
-  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /Esc to cancel/.test(l))) return false;
+  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const plain = lines[i].replace(/\x1b\[[0-9;:]*m/g, "");
     if (!plain.trimStart().startsWith("❯")) continue;
@@ -4892,6 +4893,12 @@ ipcMain.handle("chat-view-set", (_e, on) => {
 // that matters ({ who: "event", kind }): a command's output (/goal: "Goal set: …"), a goal met, an interrupt, a
 // compaction, Claude Code's recap, an error; and the messages waiting while Claude works ({ who: "queued" }, and
 // { who: "unqueued" } when one leaves the queue). Not tool output, Claude's thinking, its sub-agents, or reminders.
+// unpasted: a message of yours, as you sent it: without the tags Claude Code wraps a long paste in. And whether text is one of
+// Claude Code's own notes, not something you wrote: it starts with one of its tags, which have a "-" or "_" in their
+// name ("<command-name>", "<task-notification>", "<bash-input>", "<agent-message from=…>"). (Any text that starts
+// with "<" was taken for one: a pasted HTML page or XML was left out.)
+function unpasted(c) { return String(c || "").replace(/<\/?pasted_content[^>]*>/g, "").trim(); }
+function ccNote(t) { return /^<[a-z]+(?:[-_][a-z]+)+[\s>\/]/i.test(t); }
 function chatItems(text) {
   const out = [], queue = [];
   const plain = (x) => String(x || "").replace(/\x1b\[[0-9;:]*[A-Za-z]/g, "").trim();
@@ -4920,12 +4927,12 @@ function chatItems(text) {
     if (e.type === "queue-operation") {
       // Claude Code queues its own notices too ("<task-notification>…", a background task done): not shown. One that
       // leaves with no text is the first in the queue (kept here to tell which).
-      let t = typeof e.content === "string" ? e.content.replace(/<\/?pasted_content[^>]*>/g, "").trim() : ""; // (a long paste: wrapped in a tag of Claude Code's)
-      if (e.operation === "enqueue") { queue.push(t); if (t && !t.startsWith("<")) out.push({ who: "queued", t, ts }); continue; }
+      let t = typeof e.content === "string" ? unpasted(e.content) : ""; // (a long paste: wrapped in a tag of Claude Code's)
+      if (e.operation === "enqueue") { queue.push(t); if (t && !ccNote(t)) out.push({ who: "queued", t, ts }); continue; }
       if (!t) t = queue[0] || "";
       const i = queue.indexOf(t);
       if (i >= 0) queue.splice(i, 1);
-      if (!t.startsWith("<")) out.push({ who: "unqueued", t, ts }); // (remove, dequeue: it went to Claude, or was taken back)
+      if (!ccNote(t)) out.push({ who: "unqueued", t, ts }); // (remove, dequeue: it went to Claude, or was taken back)
       continue;
     }
     if (e.type === "attachment") {
@@ -4933,8 +4940,8 @@ function chatItems(text) {
       // A message typed while Claude worked: it gets it as it goes on (not as a message of its own).
       // (Not one that starts with "<": Claude's own, such as a sub-agent's report, "<agent-message from=…>".)
       // (A slash command typed while Claude works runs at once, and shows as it ran: not again as queued.)
-      const q = a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" ? a.prompt.replace(/<\/?pasted_content[^>]*>/g, "").trim() : "";
-      if (q && !/^[<\/]/.test(q)) out.push({ who: "me", t: q, ts });
+      const q = a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" ? unpasted(a.prompt) : "";
+      if (q && !q.startsWith("/") && !ccNote(q)) out.push({ who: "me", t: q, ts });
       // A goal's state (/goal): set (sentinel, not met), met, or cleared (sentinel, "met"); the checks between say
       // why it is not met yet (see "Stop hook feedback" below).
       else if (a.type === "goal_status") {
@@ -4974,17 +4981,21 @@ function chatItems(text) {
     if (e.type === "user") {
       if (Array.isArray(body) && body.some((x) => x && x.type === "tool_result")) continue;
       let t = texts(body).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content[^>]*>/g, "").trim();
-      const out1 = /<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(t), err1 = /<local-command-stderr>([\s\S]*?)<\/local-command-stderr>/.exec(t);
+      // Claude Code's own records (a command's output, a ! command, a slash command) start with its tags. A message that
+      // only has them further on is yours (a pasted terminal output with "<bash-stdout>" in it was taken for one, and
+      // left out of the chat).
+      const tag = t.startsWith("<"), at = (re) => (tag ? re.exec(t) : null);
+      const out1 = at(/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/), err1 = at(/<local-command-stderr>([\s\S]*?)<\/local-command-stderr>/);
       if (out1 || err1) { if (out1) ev("cmd", out1[1], ts); if (err1) ev("error", err1[1], ts); continue; }
       if (/^\[Request interrupted/.test(t)) { ev("interrupt", "Interrupted", ts); continue; }
       // A shell command of yours (! at the prompt): shown as you typed it; its output as a line under it.
-      const bin = /^<bash-input>([\s\S]*?)<\/bash-input>/.exec(t);
+      const bin = at(/^<bash-input>([\s\S]*?)<\/bash-input>/);
       if (bin) { if (bin[1].trim()) out.push({ who: "me", t: "! " + bin[1].trim(), ts }); continue; }
-      const bout = /<bash-stdout>([\s\S]*?)<\/bash-stdout>/.exec(t), berr = /<bash-stderr>([\s\S]*?)<\/bash-stderr>/.exec(t);
+      const bout = at(/<bash-stdout>([\s\S]*?)<\/bash-stdout>/), berr = at(/<bash-stderr>([\s\S]*?)<\/bash-stderr>/);
       if (bout || berr) { if (bout) ev("cmd", bout[1], ts); if (berr) ev("error", berr[1], ts); continue; }
-      const cmd = /<command-name>([^<]*)<\/command-name>/.exec(t);
+      const cmd = at(/<command-name>([^<]*)<\/command-name>/);
       if (cmd) t = (cmd[1] + " " + ((/<command-args>([^<]*)<\/command-args>/.exec(t) || [])[1] || "")).trim();
-      else if (t.startsWith("<")) continue;
+      else if (ccNote(t)) continue;
       if (t) out.push({ who: "me", t, ts });
     } else if (e.type === "assistant" && Array.isArray(body)) {
       if (e.isApiErrorMessage || e.message.model === "<synthetic>") { const t = texts(body).trim(); if (t && t !== "No response requested.") ev("error", t, ts); continue; }
