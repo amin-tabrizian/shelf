@@ -1880,6 +1880,7 @@ window.api.onSeen((o) => {
     if (seenReply.get(k) >= v) continue;
     seenReply.set(k, v);
     changed = true;
+    if ((live[k]?.lastReply || 0) > v) continue; // (seen up to an earlier reply: a newer one is still not seen)
     if (extStatus.get(k) === "done") extStatus.set(k, "idle");
     if (ckHold.get(k) === "done") ckHold.set(k, "idle");
     const t = terms.get(k);
@@ -1887,11 +1888,15 @@ window.api.onSeen((o) => {
   }
   if (changed && !$("list").querySelector("input")) renderList();
 });
-function markSeen(id, at) {
+// viewed: on a screen (or a phone), so it goes to the other Shelfs that show it too (see shareSeen in main.js); not
+// the first mark of one only just listed (what it had written by then counts as seen here, not there).
+const seenViewed = new Set();
+function markSeen(id, at, viewed = true) {
   if (seenReply.get(id) === at) return;
   seenReply.set(id, at);
+  if (viewed) seenViewed.add(id);
   clearTimeout(seenTimer); // saved with Shelf's settings, so it survives a restart
-  seenTimer = setTimeout(() => window.api.seenSet(Object.fromEntries(seenReply)), 1000);
+  seenTimer = setTimeout(() => { window.api.seenSet(Object.fromEntries(seenReply), [...seenViewed]); seenViewed.clear(); }, 1000);
 }
 // Sessions open on a phone page: on a screen too, so their replies are seen and they are not blue when Claude
 // finishes (one read on the phone stayed blue: it finished while not on this window's screen).
@@ -1913,7 +1918,7 @@ window.api.onPhoneViews(takePhoneViews);
 function unseenReply(id, info) {
   const at = info?.lastReply || 0;
   if (!seenLoaded || !at) return false;
-  if (!seenReply.has(id) || lookedAt(id)) { markSeen(id, at); return false; }
+  if (!seenReply.has(id) || lookedAt(id)) { markSeen(id, at, lookedAt(id)); return false; }
   return at > seenReply.get(id);
 }
 
@@ -5954,6 +5959,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.459.0", items: [
+    "A session read in another Shelf (your phone on another Mac's Shelf or a server, say) is no longer blue here a few seconds later, and the other way around. Shelf keeps what you read in ~/.cache/shelf/seen.json on the computer where the session runs.",
+  ] },
   { v: "1.458.0", items: [
     "Chat view (Mac and phone): a turn that ends with no reply text, only thinking, shows its thinking, dimmed (as the terminal's \"· summary\").",
     "Chat view: questions with several answers have boxes to tick and a Submit button, and the \"Review your answers\" step shows.",

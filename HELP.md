@@ -431,7 +431,7 @@ The page on the phone has these parts:
 
 - To open the page like an app, touch **Share** in Safari, then **Add to Home Screen**. The icon is the Shelf icon. In the app, a link opens in iOS's browser: touch **Done** to come back. If you added the icon before Shelf 1.407, remove it and add it again.
 - Notifications: open Shelf from its Home Screen icon, touch **⚙**, then **Notifications**, and allow them. Shelf then tells you when a session finishes or asks you something, while no Shelf page is in front on a phone and you have not used a Shelf window on the Mac in the last 10 minutes (or a Shelf on another computer that has this Mac as a host). A notification shows the session's name and the start of Claude's reply or question. Touch it to open that session. Notifications come only from the Shelf app on a Mac, not from a server.
-- A session that you read on the phone is not blue afterwards.
+- A session that you read on the phone is not blue afterwards. This works across Shelfs too: when your phone uses the Shelf of another Mac or a server, a session that you read there is not blue in this Shelf a few seconds later, and the other way around. Shelf keeps what you read in `~/.cache/shelf/seen.json` on the computer where the session runs.
 - To scroll, move a finger up or down on the terminal.
 - The page has the colors that you chose in **Settings** > **Colors**. When you change them, the page changes too.
 - The Mac must be awake, and Shelf must be open.

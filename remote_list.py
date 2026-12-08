@@ -845,9 +845,20 @@ def durable_jobs(folders):
     return out
 
 
+def seen_marks():
+    """Replies seen, shared by every Shelf that shows this machine's sessions (see shareSeen in main.js): session id ->
+    when Claude last wrote, as seen."""
+    try:
+        with open(os.path.join(HOME, ".cache", "shelf", "seen.json"), "rb") as f:
+            d = json.loads(f.read().decode("utf-8"))
+        return {k: v for k, v in d.items() if isinstance(v, (int, float))} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 import getpass
 SESSIONS_NOW = list_sessions()
 print(json.dumps({"home": HOME, "user": getpass.getuser(), "sessions": SESSIONS_NOW, "live": LIVE_NOW, "kept": KEPT_NOW,
                   "jobs": durable_jobs([HOME] + [s.get("cwd") for s in SESSIONS_NOW]),
                   "temp": temp_sessions(), "attached": attached_sessions(), "shown": shown_sessions(),
-                  "tmux": has_tmux(), "tmuxPath": tmux_path(), "keptKnown": TMUX_KNOWN}))
+                  "tmux": has_tmux(), "tmuxPath": tmux_path(), "keptKnown": TMUX_KNOWN, "seen": seen_marks()}))

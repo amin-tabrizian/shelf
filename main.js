@@ -948,6 +948,7 @@ async function remoteList(host, config) {
     return { error: "Could not read the session list from the host." };
   }
   remoteHome.set(host, d.home);
+  takeSeen(d.seen, host + "::"); // (replies seen in another Shelf: see shareSeen)
   if (!keepChecked.has(host)) {
     keepChecked.add(host);
     chatOrphans(host); // chat folders whose conversation is gone there
@@ -1006,12 +1007,80 @@ ipcMain.handle("whats-new", () => {
 });
 ipcMain.handle("seen-get", () => state.seen || {});
 // Replies seen: what one window saw, the others take too (the newest per session).
-ipcMain.handle("seen-set", (e, seen) => {
+ipcMain.handle("seen-set", (e, seen, viewed) => {
   state.seen = { ...(state.seen || {}) };
-  for (const [k, v] of Object.entries(seen || {})) if (!(state.seen[k] >= v)) state.seen[k] = v;
+  const share = {}, on = new Set(Array.isArray(viewed) ? viewed : []);
+  for (const [k, v] of Object.entries(seen || {})) if (typeof v === "number" && !(state.seen[k] >= v)) { state.seen[k] = v; if (on.has(k)) share[k] = v; }
   saveState();
+  shareSeen(share); // (only what was on a screen: see markSeen in renderer.js)
   for (const { win } of wins.values()) if (win.webContents.id !== e.sender.id) win.webContents.send("seen", state.seen);
 });
+// Replies seen, shared with the other Shelfs that show the same sessions (a phone on another Mac's Shelf, say): kept on
+// the machine the session runs on, in ~/.cache/shelf/seen.json (its id -> when Claude last wrote, as seen). What is
+// seen here is written there (this Mac's file, or a host's over ssh); what is there is taken in (this Mac's file every
+// 5 s, a host's with its session list: see remoteList), and its sessions are no longer blue.
+const SEEN_FILE = path.join(HOME, ".cache", "shelf", "seen.json");
+const SEEN_MERGE = `import json, os, sys
+f = os.path.expanduser("~/.cache/shelf/seen.json")
+new = json.loads(sys.argv[1])
+try:
+    d = json.load(open(f))
+    d = d if isinstance(d, dict) else {}
+except Exception:
+    d = {}
+for k, v in new.items():
+    if not (isinstance(d.get(k), (int, float)) and d[k] >= v): d[k] = v
+d = dict(sorted(d.items(), key=lambda x: -x[1] if isinstance(x[1], (int, float)) else 0)[:3000])
+os.makedirs(os.path.dirname(f), exist_ok=True)
+tmp = f + ".%d.tmp" % os.getpid()
+json.dump(d, open(tmp, "w"))
+os.replace(tmp, f)
+print("ok")`;
+const seenOut = new Map(); // host ("" for this Mac) -> { sid: at } to write
+let seenOutTimer = null;
+function shareSeen(marks) {
+  for (const [k, v] of Object.entries(marks)) {
+    const i = k.indexOf("::"), host = i < 0 ? "" : k.slice(0, i), sid = i < 0 ? k : k.slice(i + 2);
+    if (!isSessionId(sid) || !(v > 0)) continue;
+    if (!seenOut.has(host)) seenOut.set(host, {});
+    seenOut.get(host)[sid] = v;
+  }
+  if (seenOut.size && !seenOutTimer) seenOutTimer = setTimeout(writeSeen, 3000); // (one write for a few marks)
+}
+function writeSeen() {
+  seenOutTimer = null;
+  for (const [host, marks] of seenOut) {
+    seenOut.delete(host);
+    if (host) { ssh(host, `python3 - ${shq(JSON.stringify(marks))}`, SEEN_MERGE).catch(() => {}); continue; }
+    let d = {};
+    try { d = JSON.parse(fs.readFileSync(SEEN_FILE, "utf8")); if (!d || typeof d !== "object" || Array.isArray(d)) d = {}; } catch {}
+    for (const [k, v] of Object.entries(marks)) if (!(d[k] >= v)) d[k] = v;
+    d = Object.fromEntries(Object.entries(d).filter(([, v]) => typeof v === "number").sort((a, b) => b[1] - a[1]).slice(0, 3000));
+    try { fs.mkdirSync(path.dirname(SEEN_FILE), { recursive: true }); const tmp = SEEN_FILE + "." + process.pid + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(d)); fs.renameSync(tmp, SEEN_FILE); } catch {}
+  }
+}
+// Marks from another Shelf (prefix: "host::" for a host's): taken in, the newest per session; not written back.
+function takeSeen(marks, prefix = "") {
+  if (!marks || typeof marks !== "object") return;
+  let changed = false;
+  for (const [sid, v] of Object.entries(marks)) {
+    const k = prefix + sid;
+    if (typeof v !== "number" || !isSessionId(sid) || (state.seen || {})[k] >= v) continue;
+    state.seen = { ...(state.seen || {}), [k]: v };
+    changed = true;
+  }
+  if (!changed) return;
+  saveState();
+  for (const { win } of wins.values()) win.webContents.send("seen", state.seen);
+}
+let seenMtime = 0;
+setInterval(() => {
+  let m = 0;
+  try { m = fs.statSync(SEEN_FILE).mtimeMs; } catch { return; }
+  if (m === seenMtime) return;
+  seenMtime = m;
+  try { takeSeen(JSON.parse(fs.readFileSync(SEEN_FILE, "utf8"))); } catch {}
+}, 5000);
 ipcMain.handle("set-keep-alive", (_e, id, on) => {
   if (on) { state.keepAlive[id] = true; keepOffAt.delete(id); }
   else { delete state.keepAlive[id]; keepOffAt.set(id, Date.now()); }
@@ -2892,6 +2961,7 @@ function seenUpTo(id, at) {
   if (!at || (state.seen || {})[id] >= at) return;
   state.seen = { ...(state.seen || {}), [id]: at };
   saveState();
+  shareSeen({ [id]: at });
   for (const { win } of wins.values()) win.webContents.send("seen", state.seen);
 }
 const shownBy = new Map(); // webContents id -> session ids on screen there
