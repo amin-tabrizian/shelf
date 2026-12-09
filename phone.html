@@ -242,6 +242,12 @@
   #btw .q { color: var(--slate-hi, #8fa4c4); font-weight: 500; }
   #btw .a { white-space: normal; line-height: 1.5; }
   #btw button { align-self: flex-start; height: 40px; padding: 0 16px; }
+  #panel { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--slate-hi, #8fa4c4) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+  #panel .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  #panel .tabs button { height: 34px; padding: 0 12px; }
+  #panel .tabs button.on { background: color-mix(in srgb, var(--slate-hi, #8fa4c4) 35%, #2a2a2a); color: #ffffff; }
+  #panel pre { margin: 0; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #dcdcdc; white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
+  #panel > button { align-self: flex-start; height: 40px; padding: 0 16px; }
   #ask { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
   #ask .detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: #a8a8a8; }
   #ask .detail:first-child { color: #ececec; font-weight: 600; }
@@ -309,6 +315,7 @@
   <div id="chat"></div>
   <button type="button" id="down" class="hidden" aria-label="To the end">↓</button>
   <div id="btw" class="hidden"></div>
+  <div id="panel" class="hidden"></div>
   <div id="ask" class="hidden"></div>
   <div id="msheet" class="hidden"><div id="msheet-box"></div></div>
   <div id="pastebox" class="hidden"><div id="pastebox-in"><textarea id="paste-text" rows="5" placeholder="Touch and hold here, then Paste" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><div id="paste-row"><button type="button" id="paste-cancel">Cancel</button><button type="button" id="paste-send">Send</button></div></div></div>
@@ -1112,6 +1119,49 @@ function gotOlder(m) {
   box.scrollTop = top + (box.scrollHeight - h);
   moreOlder(); // (still at the top: nothing to show in that part, or too little)
 }
+// A panel of Claude Code's open under the chat: /cost, /status, /stats, /usage or /config (as cvPanelNow on the Mac).
+// It writes nothing to the conversation: shown from the screen, with its tabs (the one shown has a background), its
+// text and Close. A tab touched is reached with ← or → as often as needed. Null when none is open (or it is /btw's box).
+function panelNow(lines, sel = () => "") {
+  const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
+  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
+  if (k < 0 || k < near) return null;
+  const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l));
+  if (top < 0) return null;
+  const body = lines.slice(top + 1, k), first = body.findIndex((l) => l.trim());
+  if (first < 0 || /^\s*\/btw\b/.test(body[first]) || body.some((l) => /^\s*─{10,}/.test(l))) return null; // (Claude's prompt in it: an edge left from before)
+  let tabs = [], cur = "", from = first;
+  if (/^\s*\S+(\s{2,}\S+){2,}\s*$/.test(body[first])) { tabs = body[first].trim().split(/\s{2,}/); cur = sel(top + 1 + first).trim(); from = first + 1; }
+  const rest = body.slice(from);
+  while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
+  while (rest.length && !rest[0].trim()) rest.shift();
+  const ind = Math.min(...rest.filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length));
+  return { tabs, cur: tabs.includes(cur) ? cur : "", text: rest.map((l) => l.slice(Number.isFinite(ind) ? ind : 0).trimEnd()).join("\n"), keys: lines[k].trim() };
+}
+let panelSig = "";
+function showPanel(lines, b) {
+  const card = $("panel");
+  const sel = (y) => {
+    const L = b.getLine(b.viewportY + y);
+    let out = "";
+    for (let x = 0; L && x < L.length; x++) { const c = L.getCell(x); if (c && !c.isBgDefault()) out += c.getChars() || " "; }
+    return out;
+  };
+  const p = panelNow(lines, sel);
+  card.classList.toggle("hidden", !p);
+  if (!p) { panelSig = ""; return false; }
+  const sig = JSON.stringify(p);
+  if (sig === panelSig) return true;
+  panelSig = sig;
+  const chatBox = $("chat"), atEnd = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 80;
+  const key = (d) => send({ t: "in", d }), btn = (label, cls, run) => { const x = el("button", cls, label); x.type = "button"; x.onclick = run; return x; };
+  const tabs = el("div", "tabs");
+  if (p.cur) for (const [i, n] of p.tabs.entries()) tabs.append(btn(n, n === p.cur ? "on" : "", () => { const d = i - p.tabs.indexOf(p.cur); if (d) key((d > 0 ? "\x1b[C" : "\x1b[D").repeat(Math.abs(d))); }));
+  else if (/←\/→/.test(p.keys)) tabs.append(btn("‹", "", () => key("\x1b[D")), btn("›", "", () => key("\x1b[C")));
+  card.replaceChildren(...(tabs.childElementCount ? [tabs] : []), el("pre", "", p.text), btn("Close", "", () => key("\x1b")));
+  if (atEnd && !chatHeld()) chatBox.scrollTop = chatBox.scrollHeight;
+  return true;
+}
 // A /btw box open under the chat. Yours: shown in the chat as a card (its question, its answer as it comes, Close),
 // until you close it or send a message. The Mac's Cockpit's (its own questions): it reads that answer and closes the
 // box; one of its boxes left open holds Claude's prompt, so it is closed here (Esc) once its answer is written (the
@@ -1126,6 +1176,7 @@ setInterval(() => {
   for (let y = b.viewportY; y < b.viewportY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
   // (only near the screen's end, its last 8 lines with text: these words higher up, in a diff say, are not the box; as
   // ckBoxEnd on the Mac)
+  if (showPanel(lines, b)) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
   const k0 = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l)), e0 = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
   const f = k0 >= near && /Esc to close/.test(lines.slice(k0, k0 + 4).join(" ")) ? k0 : e0 >= near ? e0 : -1;
@@ -1252,7 +1303,7 @@ function renderChat(toEnd) {
   if (!nodes.length) nodes.push(el("div", "empty", chat.loaded ? "No messages yet." : "Loading…"));
   if (chat.olderBusy) nodes.unshift(el("div", "empty", "Loading earlier messages…"));
   if (cur?.ended) nodes.push(el("div", "empty", "The session ended. Go back to the list."));
-  box.replaceChildren(...nodes, $("btw"), $("ask"), $("goal"), $("working"));
+  box.replaceChildren(...nodes, $("btw"), $("panel"), $("ask"), $("goal"), $("working"));
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
   // (by their times, not their order: Claude Code can write a goal's "now active" note after it ended, with the time
   // it was set)

@@ -5972,6 +5972,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.461.0", items: [
+    "Chat view (Mac and phone): /cost, /status, /stats, /usage and /config show their panel as a card, with its tabs (click one to switch), its text and Close. Before, nothing showed in the chat: Claude Code writes none of it to the conversation.",
+  ] },
   { v: "1.460.0", items: [
     "Chat view (Mac and phone): a message you paste that has Claude Code's tags in it (such as \"<bash-stdout>\" in a terminal's output) no longer goes missing from the chat, and one that starts with \"<\" (pasted HTML or XML) shows too.",
     "Chat view (Mac and phone): a message no longer shows \"Not sent\" for a moment when you come back to a session; it says so only when a read of the conversation 30 s after it went does not have it.",
@@ -7024,7 +7027,7 @@ function cvFocus(id) {
 }
 function cvMake(id, t) {
   const root = el("div", "cv"), list = el("div", "cv-list"), col = el("div", "cv-col");
-  const btw = el("div", "cv-ask cv-btw hidden"), ask = el("div", "cv-ask hidden"), working = el("div", "cv-working idle"), steps = el("div", "cv-steps hidden"), goal = el("div", "cv-goal hidden");
+  const btw = el("div", "cv-ask cv-btw hidden"), panel = el("div", "cv-ask cv-panel hidden"), ask = el("div", "cv-ask hidden"), working = el("div", "cv-working idle"), steps = el("div", "cv-steps hidden"), goal = el("div", "cv-goal hidden");
   const line = el("div", "cv-working-line"), wdot = el("span", "dot working"), wtext = el("span", "cv-working-text", "Working…");
   line.append(wdot, wtext);
   working.append(steps, line);
@@ -7046,7 +7049,7 @@ function cvMake(id, t) {
   down.onclick = () => { list.scrollTop = list.scrollHeight; };
   root.append(list, filesRow, bar, down);
   t.el.querySelector(".term-body").append(root);
-  const cv = t.cv = { root, list, col, ask, btw, working, steps, line, wdot, wtext, ta, go, goal,
+  const cv = t.cv = { root, list, col, ask, btw, panel, working, steps, line, wdot, wtext, ta, go, goal,
     meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
   // The first message, typed on the new-session page (Claude starts with it): on its way at once, as one typed here;
   // its conversation shows it only once Claude has written it (on a host, some seconds later).
@@ -7100,7 +7103,7 @@ function cvMake(id, t) {
     if (e.key === " " && cvVoice(t, key(), e, true)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (/^\/(effort|model)$/i.test(ta.value.trim()) || !cvSlash(t, true)) submit(); } // (/effort, /model alone: the ⋯ menu at once, see submit)
     else if (e.key === "Escape" && cv.root.querySelector(".cv-slash")) { e.preventDefault(); cv.root.querySelector(".cv-slash").remove(); }
-    else if (e.key === "Escape" && !cv.btw.classList.contains("hidden")) { e.preventDefault(); window.api.termWrite(key(), "\x1b"); } // (closes /btw's box: see cvBtw)
+    else if (e.key === "Escape" && (!cv.btw.classList.contains("hidden") || !cv.panel.classList.contains("hidden"))) { e.preventDefault(); window.api.termWrite(key(), "\x1b"); } // (closes /btw's box or a panel: see cvBtw, cvPanel)
     else if (e.key === "Escape" && (cv.scr.working || cv.scr.ask)) { e.preventDefault(); cvStop(t, key()); }
     else if (e.key === "Tab" && !e.shiftKey && cvSlash(t)) { e.preventDefault(); cvSlash(t, true); }
     else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && cv.hist.length &&
@@ -7419,7 +7422,7 @@ setInterval(() => {
   for (const [id, t] of terms) if (t.cv && cvOn(id) && t.el.classList.contains("show")) {
     cvPoll(id, t);
     cvScreen(t);
-    cvBtw(t, id);
+    if (cvPanel(t, id)) { t.cv.btw.classList.add("hidden"); t.cv.btwSig = ""; } else cvBtw(t, id);
     // Not sent: not in a read of the conversation begun 30 s after it went (not just 30 s on: back to a session after a
     // while, it said "Not sent" until the next read brought it in, with Claude's answer).
     const lost = t.cv.pending.filter((p) => !p.lost && !p.ok && (t.cv.readAt || 0) - p.at > 30000 && !t.cv.scr.working);
@@ -7518,7 +7521,7 @@ function cvRender(t, toEnd) {
   }
   if (!nodes.length) nodes.push(el("div", "cv-empty", cv.loaded ? "No messages yet." : "Loading…"));
   if (cv.olderBusy) nodes.unshift(el("div", "cv-empty", "Loading earlier messages…"));
-  cv.col.replaceChildren(...nodes, cv.btw, cv.ask, cv.goal, cv.working);
+  cv.col.replaceChildren(...nodes, cv.btw, cv.panel, cv.ask, cv.goal, cv.working);
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
   cv.meta.classList.remove("hidden");
   cv.meta.textContent = "⋯"; // (what is chosen: in its menu, see cvMetaMenu)
@@ -7840,6 +7843,52 @@ function cvScreen(t) {
   cvWorking(t);
   cvGoIcon(t);
   if (end) cv.list.scrollTop = cv.list.scrollHeight;
+}
+// A panel of Claude Code's open under the chat: /cost, /status, /stats, /usage or /config (tabs "Settings  Status
+// Config  Usage  Stats", keys "←/→ to switch · Esc to close"). It writes nothing to the conversation, so the chat showed
+// nothing; it shows it from the screen now: its tabs (the one shown has a background), its text, Close.
+// lines: the screen; sel(y): the text of line y that has a background. Null when no panel is open (or it is /btw's box).
+function cvPanelNow(lines, sel = () => "") {
+  const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
+  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
+  if (k < 0 || k < near) return null;
+  const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l)); // (its top edge)
+  if (top < 0) return null;
+  const body = lines.slice(top + 1, k), first = body.findIndex((l) => l.trim());
+  if (first < 0 || /^\s*\/btw\b/.test(body[first]) || body.some((l) => /^\s*─{10,}/.test(l))) return null; // (Claude's prompt in it: an edge left from before)
+  let tabs = [], cur = "", from = first;
+  if (/^\s*\S+(\s{2,}\S+){2,}\s*$/.test(body[first])) { tabs = body[first].trim().split(/\s{2,}/); cur = sel(top + 1 + first).trim(); from = first + 1; }
+  const rest = body.slice(from);
+  while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
+  while (rest.length && !rest[0].trim()) rest.shift();
+  const ind = Math.min(...rest.filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length));
+  return { tabs, cur: tabs.includes(cur) ? cur : "", text: rest.map((l) => l.slice(Number.isFinite(ind) ? ind : 0).trimEnd()).join("\n"), keys: lines[k].trim() };
+}
+// Its card in the chat (see cvPanelNow): a tab clicked is reached with ← or → as often as needed. True while it shows.
+function cvPanel(t, id) {
+  const cv = t.cv, b = t.term.buffer.active, lines = [];
+  for (let y = b.baseY; y < b.baseY + t.term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
+  const sel = (y) => {
+    const L = b.getLine(b.baseY + y);
+    let out = "";
+    for (let x = 0; L && x < L.length; x++) { const c = L.getCell(x); if (c && !c.isBgDefault()) out += c.getChars() || " "; }
+    return out;
+  };
+  const p = cvPanelNow(lines, sel);
+  cv.panel.classList.toggle("hidden", !p);
+  if (!p) { cv.panelSig = ""; return false; }
+  const sig = JSON.stringify(p);
+  if (sig === cv.panelSig) return true;
+  const end = cvAtEnd(cv), key = (d) => window.api.termWrite(id, d), btn = (label, cls, run) => { const x = el("button", cls, label); x.type = "button"; x.onclick = run; return x; };
+  cv.panelSig = sig;
+  const tabs = el("div", "cv-panel-tabs");
+  if (p.cur) for (const [i, n] of p.tabs.entries()) tabs.append(btn(n, n === p.cur ? "on" : "", () => { const d = i - p.tabs.indexOf(p.cur); if (d) key((d > 0 ? "\x1b[C" : "\x1b[D").repeat(Math.abs(d))); }));
+  else if (/←\/→/.test(p.keys)) tabs.append(btn("‹", "", () => key("\x1b[D")), btn("›", "", () => key("\x1b[C")));
+  const close = btn("Close", "", () => key("\x1b"));
+  close.title = "Close it (Esc)";
+  cv.panel.replaceChildren(...(tabs.childElementCount ? [tabs] : []), el("pre", "cv-panel-text", p.text), close);
+  if (end) cv.list.scrollTop = cv.list.scrollHeight;
+  return true;
 }
 // A /btw box open under the chat. Yours: shown in the chat as a card (its question, its answer as it comes, Close),
 // until you close it (Close, or Esc in the box) or send a message (cvSend closes it first). The Cockpit's: it reads

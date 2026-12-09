@@ -721,6 +721,12 @@ body.resizing .xterm { pointer-events: none; }
 .cv-btw .cv-q { color: var(--slate-hi); font-weight: 500; }
 .cv-btw-a { white-space: normal; line-height: 1.55; user-select: text; }
 .cv-btw button { align-self: flex-start; }
+.cv-panel { border-color: color-mix(in srgb, var(--slate-hi) 40%, #2e2e2e); }
+.cv-panel-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-panel-tabs button { min-height: 28px; padding: 3px 12px; }
+.cv-panel-tabs button.on { background: color-mix(in srgb, var(--slate-hi) 35%, #2a2a2a); color: #ffffff; }
+.cv-panel-text { margin: 0; font: 12px/1.45 var(--mono); color: var(--fg); white-space: pre; overflow-x: auto; user-select: text; }
+.cv-panel > button { align-self: flex-start; }
 .cv-ask button.box { position: relative; padding-left: 38px; }
 .cv-ask button.box .tick { position: absolute; left: 12px; top: 8px; width: 17px; height: 17px; box-sizing: border-box; border: 1.5px solid #8a8a8a; border-radius: 5px; font-size: 12px; line-height: 14px; text-align: center; color: #ffffff; }
 .cv-ask button.box.on { background: color-mix(in srgb, var(--done) 28%, #2a2a2a); }
